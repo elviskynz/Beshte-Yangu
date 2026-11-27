@@ -110,7 +110,7 @@ h+="</div></div>"});$("vendors").innerHTML=h}
 function find(k){var p=k.split(":"),v=ITEMS.filter(function(x){return x.id===p[0]})[0];return{v:v,n:v.items[p[1]][0],p:v.items[p[1]][1]}}
 function count(){var c=0;for(var k in cart)c+=cart[k];$("cc").textContent=c;return c}
 function sub(){var s=0;for(var k in cart)s+=find(k).p*cart[k];return s}
-function cartVendor(){var k=Object.keys(cart)[0];return k?k.split(":")[0]:null}
+function cartShops(){var names=[];Object.keys(cart).forEach(function(k){var name=find(k).v.name;if(names.indexOf(name)<0)names.push(name)});return names}
 
 function locationPanel(){
 var status=locationSharing?"Sharing live":"Not shared";
@@ -182,16 +182,14 @@ window.open("https://wa.me/254735198313?text="+encodeURIComponent(text),"_blank"
 }
 }
 
-function add(k){var cv=cartVendor();if(cv&&cv!==k.split(":")[0]){toast("One shop per order. Clear your cart to switch shops.");return}
-if(!cv)customPickupMode=false;
-cart[k]=(cart[k]||0)+1;count();toast("Added "+find(k).n)}
+function add(k){customPickupMode=false;cart[k]=(cart[k]||0)+1;count();toast("Added "+find(k).n)}
 function openDrawer(v){$("drawer").classList.add("on");$("shade").classList.add("on");view=v||"cart";drawer()}
 function closeDrawer(){$("drawer").classList.remove("on");$("shade").classList.remove("on")}
 var view="cart";
 function drawer(){
 if(view==="cart"){$("dt").textContent="Your cart";var keys=Object.keys(cart);
 if(!keys.length){$("db").innerHTML='<p>Your cart is empty. Browse the listed items, or request a custom pickup for something not shown.</p><button class="btn dark" id="customPickupOnly">Request a custom pickup</button><button class="btn dark" id="goshop" style="width:100%;margin-top:8px">Browse shops</button>';return}
-var h="";keys.forEach(function(k){var f=find(k);h+='<div class="line"><div class="n">'+f.n+'<br><small>'+kes(f.p)+'</small></div><div class="q"><button data-m="'+k+'" aria-label="Remove one">−</button><b>'+cart[k]+'</b><button data-p="'+k+'" aria-label="Add one">+</button></div></div>'});
+var h="";keys.forEach(function(k){var f=find(k);h+='<div class="line"><div class="n">'+f.n+'<br><small>'+esc(f.v.name)+" · "+kes(f.p)+'</small></div><div class="q"><button data-m="'+k+'" aria-label="Remove one">−</button><b>'+cart[k]+'</b><button data-p="'+k+'" aria-label="Add one">+</button></div></div>'});
 h+='<div class="tot" style="margin-top:10px"><span>Subtotal</span><b>'+kes(sub())+'</b></div><p style="color:var(--mute);font-size:14px">Delivery fee is added at checkout.</p><div id="cartLocation">'+locationPanel()+'</div><button class="btn dark" id="tocheck" style="width:100%">Go to checkout</button><button class="x" id="clr" style="font-size:14px;margin-top:8px;text-decoration:underline">Clear cart</button>';
 $("db").innerHTML=h}
 else if(view==="check"){$("dt").textContent="Checkout";var h='<label for="cn">Your name</label><input id="cn" autocomplete="name"><label for="cp">Phone (M-Pesa number)</label><input id="cp" type="tel" autocomplete="tel" placeholder="07XX XXX XXX"><div class="custom-pickup-fields"><b>Need something picked up that is not listed?</b><p>Describe what the rider should collect and where to collect it. Leave both blank for a regular shop order. Custom pickup prices are confirmed before dispatch.</p><label for="customPickupDetails">What needs to be picked up?</label><textarea id="customPickupDetails" rows="2" placeholder="Describe the item or errand"></textarea><label for="customPickupLocation">Where should it be picked up?</label><input id="customPickupLocation" placeholder="Area, business name, or landmark"><button class="location-btn map-choice" type="button" data-open-map="customPickupLocation">Choose pickup on map</button></div><label for="ca">Delivery destination area (Thika)</label><select id="ca">';
@@ -296,8 +294,8 @@ var f=AREAS[$("ca").value];
 var button=$("place");button.disabled=true;button.textContent="Placing order…";$("cerr").textContent="";
 try{
 var user=await customerUser();
-var itemRows=cartKeys.map(function(k){var item=find(k);return{name:item.n,quantity:cart[k],unit_price:item.p}});
-var subtotalAmount=sub(),shopName=cartKeys.length?find(cartKeys[0]).v.name:"";
+var itemRows=cartKeys.map(function(k){var item=find(k);return{name:item.n,shop:item.v.name,quantity:cart[k],unit_price:item.p}});
+var subtotalAmount=sub(),shops=cartShops(),shopName=shops.length?shops.join(", ")+"":"";
 var hasCustomPickup=Boolean(customDetails),serviceType=hasCustomPickup?(cartKeys.length?"Shop order + custom pickup":"Custom pickup"):"shop_order";
 var pickupAddress=hasCustomPickup?(shopName?"Catalog pickup: "+shopName+"; custom pickup: "+customLocation:customLocation):shopName;
 var result=await supabaseClient.from("delivery_orders").insert({
