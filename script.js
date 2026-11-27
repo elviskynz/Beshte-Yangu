@@ -1,0 +1,661 @@
+var ITEMS=[
+{id:"food",ic:"🍗",cat:"Food",name:"Thika Bites",note:"Chips, burgers and pilau",items:[["Chicken and chips",450],["Beef burger",380],["Pilau beef",300],["Chapati and beans",150]]},
+{id:"groc",ic:"🥬",cat:"Groceries",name:"Mama Mboga Fresh",note:"Fresh from Thika market",items:[["Tomatoes, 1 kg",120],["Onions, 1 kg",130],["Sukuma wiki bunch",30],["Milk, 500 ml",60],["Eggs, tray of 30",480]]},
+{id:"pharm",ic:"💊",cat:"Pharmacy",name:"Blue Cross Pharmacy",note:"Over-the-counter essentials",items:[["Paracetamol, 20 tablets",90],["Hand sanitizer",150],["Bandage roll",80],["Vitamin C, 30 tablets",250]]},
+{id:"par",ic:"📦",cat:"Parcels",name:"Send a parcel",note:"Rider collects from you",items:[["Small parcel (envelope)",150],["Medium parcel (box)",250],["Large parcel (bag)",400]]}
+];
+var AREAS={"Thika Town":100,"Makongeni":120,"Section 9":130,"Landless":150,"Ngoingwa":150,"Kiganjo":180,"Juja Road":200};
+var cart={},cat="all",order=null,orderChannel=null,riderLocationChannel=null,riderUser=null,riderProfile=null,riderChannel=null,customPickupMode=false;
+var locationWatch=null,customerLocation=null,locationSharing=false;
+var riderLocationWatch=null,riderLocationOrderId=null,riderLocationGeneration=0,riderLocationData=null,riderLocationFreshnessTimer=null,riderLocationSavedOnce=false;
+var locationMap=null,locationMarker=null,mapPickerTarget=null,selectedMapPoint=null;
+var SUPABASE_URL="https://bsidtqkdotitywdppyny.supabase.co";
+var SUPABASE_PUBLISHABLE_KEY="sb_publishable_A1nPFqaa8ecHJ90K6mIObQ_LDzP92mU";
+var supabaseClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY):null;
+var riderClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:"beshte-rider-auth"}}):null;
+var locationWriteWarning=false;
+function $(i){return document.getElementById(i)}
+function kes(n){return "KES "+n.toLocaleString("en-KE")}
+function toast(m){var t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(function(){t.style.display="none"},2600)}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function locationPinFromText(value){
+var match=String(value||"").match(/Location pin:\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/i);
+if(!match)return null;
+var latitude=Number(match[1]),longitude=Number(match[2]);
+if(!isFinite(latitude)||latitude < -90||latitude > 90||!isFinite(longitude)||longitude < -180||longitude > 180)return null;
+return{latitude:latitude,longitude:longitude};
+}
+function locationMapLink(value,label){
+var pin=locationPinFromText(value);
+if(!pin)return "";
+var coordinates=pin.latitude+","+pin.longitude;
+return'<a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+encodeURIComponent(coordinates)+'">'+esc(label)+'</a>';
+}
+function setSelectedMapPoint(point){
+selectedMapPoint={latitude:point.lat,longitude:point.lng};
+if(!locationMarker){
+locationMarker=window.L.marker(point,{draggable:true}).addTo(locationMap);
+locationMarker.on("dragend",function(event){setSelectedMapPoint(event.target.getLatLng())});
+}else locationMarker.setLatLng(point);
+$("mapPickerStatus").textContent="Selected pin: "+point.lat.toFixed(6)+", "+point.lng.toFixed(6);
+$("saveMapLocation").disabled=false;
+}
+function openLocationMap(fieldId){
+if(fieldId!=="customPickupLocation"&&fieldId!=="cl")return;
+var field=$(fieldId);
+if(!field)return;
+mapPickerTarget=fieldId;selectedMapPoint=null;
+$("mapPicker").hidden=false;
+$("saveMapLocation").disabled=true;
+$("mapPickerStatus").textContent="Tap the map to place a pin, or drag the pin to adjust it.";
+if(!window.L){
+$("mapPickerStatus").textContent="The map could not load. Check your internet connection and try again.";
+return;
+}
+try{
+if(!locationMap){
+locationMap=window.L.map("locationMap").setView([-1.0333,37.0693],13);
+window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+maxZoom:19,
+attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>'
+}).addTo(locationMap);
+locationMap.on("click",function(event){setSelectedMapPoint(event.latlng)});
+}
+var existingPin=locationPinFromText(field.value);
+if(existingPin){
+var point={lat:existingPin.latitude,lng:existingPin.longitude};
+locationMap.setView(point,16);setSelectedMapPoint(point);
+}else{
+locationMap.setView([-1.0333,37.0693],13);
+if(locationMarker){locationMap.removeLayer(locationMarker);locationMarker=null}
+}
+setTimeout(function(){locationMap.invalidateSize()},100);
+}catch(error){
+console.error("Could not open the location map:",error);
+$("mapPickerStatus").textContent="The map could not load. Check your internet connection and try again.";
+}
+}
+function useCurrentLocationOnMap(){
+if(!navigator.geolocation){$("mapPickerStatus").textContent="This browser does not support location access.";return}
+if(!locationMap){$("mapPickerStatus").textContent="The map has not loaded yet. Check your internet connection and try again.";return}
+$("mapPickerStatus").textContent="Finding your current location…";
+navigator.geolocation.getCurrentPosition(function(position){
+var point={lat:position.coords.latitude,lng:position.coords.longitude};
+locationMap.setView(point,17);setSelectedMapPoint(point);
+},function(error){
+$("mapPickerStatus").textContent=error.code===1?"Location permission was denied.":"Could not find your current location. You can still tap the map to choose a pin.";
+},{enableHighAccuracy:true,maximumAge:10000,timeout:15000});
+}
+function saveSelectedMapLocation(){
+if(!mapPickerTarget||!selectedMapPoint)return;
+var field=$(mapPickerTarget);
+var oldText=field.value.trim().replace(/\s*\|\s*Location pin:\s*-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?/i,"").trim();
+var pinText="Location pin: "+selectedMapPoint.latitude.toFixed(6)+", "+selectedMapPoint.longitude.toFixed(6);
+field.value=oldText?(oldText+" | "+pinText):pinText;
+field.dispatchEvent(new Event("input",{bubbles:true}));
+closeLocationMap();
+}
+function closeLocationMap(){
+$("mapPicker").hidden=true;
+mapPickerTarget=null;
+selectedMapPoint=null;
+}
+
+function renderTabs(){var h='<button class="tab" aria-pressed="'+(cat==="all")+'" data-c="all">All</button>';
+ITEMS.forEach(function(v){h+='<button class="tab" aria-pressed="'+(cat===v.id)+'" data-c="'+v.id+'">'+v.ic+" "+v.cat+"</button>"});$("tabs").innerHTML=h}
+function renderVendors(){var h="";ITEMS.forEach(function(v){if(cat!=="all"&&cat!==v.id)return;
+h+='<div class="vendor"><div class="vh"><span class="ic">'+v.ic+'</span><div><b>'+v.name+'</b><small>'+v.note+'</small></div></div><div class="items">';
+v.items.forEach(function(it,i){h+='<div class="item"><div>'+it[0]+'<br><small>'+kes(it[1])+'</small></div><button class="add" data-k="'+v.id+":"+i+'" aria-label="Add '+esc(it[0])+'">+</button></div>'});
+h+="</div></div>"});$("vendors").innerHTML=h}
+function find(k){var p=k.split(":"),v=ITEMS.filter(function(x){return x.id===p[0]})[0];return{v:v,n:v.items[p[1]][0],p:v.items[p[1]][1]}}
+function count(){var c=0;for(var k in cart)c+=cart[k];$("cc").textContent=c;return c}
+function sub(){var s=0;for(var k in cart)s+=find(k).p*cart[k];return s}
+function cartVendor(){var k=Object.keys(cart)[0];return k?k.split(":")[0]:null}
+
+function locationPanel(){
+var status=locationSharing?"Sharing live":"Not shared";
+var detail=customerLocation?(order?customerLocation.lat.toFixed(5)+", "+customerLocation.lng.toFixed(5):"Location saved here; it will sync after checkout."):("Your exact location is only shared with the rider.");
+var h='<div class="location-card"><div><b><span class="live-dot '+(locationSharing?"on":"")+'"></span>'+status+'</b><small id="locationDetail">'+detail+'</small></div><div class="location-actions">'+
+(locationSharing?'<button class="location-btn stop" id="stopLocation">Stop</button>':'<button class="location-btn" id="shareLocation">Share live location</button>');
+if(customerLocation)h+='<button class="location-btn send" id="sendLocation">Share location link</button>';
+return h+'</div></div>';
+}
+function startLocationShare(){
+if(!navigator.geolocation){toast("Location is not supported by this browser.");return}
+if(locationSharing){sendLocationToRider();return}
+locationSharing=true;
+updateLocationUI();
+locationWatch=navigator.geolocation.watchPosition(function(pos){
+customerLocation={lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy:pos.coords.accuracy,updated:Date.now()};
+if(order)order.location=customerLocation;
+updateLocationUI();
+saveCustomerLocation();
+},function(error){
+locationSharing=false;
+if(locationWatch!==null){navigator.geolocation.clearWatch(locationWatch);locationWatch=null}
+var message=error.code===1?"Location permission was denied.":error.code===3?"Could not get your location in time.":"Could not find your location.";
+toast(message);updateLocationUI();saveCustomerLocation();
+},{enableHighAccuracy:true,maximumAge:10000,timeout:15000});
+}
+function stopLocationShare(){
+locationSharing=false;
+if(locationWatch!==null){navigator.geolocation.clearWatch(locationWatch);locationWatch=null}
+toast("Live location sharing stopped.");updateLocationUI();saveCustomerLocation();
+}
+function updateLocationUI(){
+var track=$("trackLocation");if(track)track.innerHTML=locationPanel();
+var cartLocation=document.getElementById("cartLocation");if(cartLocation)cartLocation.innerHTML=locationPanel();
+var detail=document.querySelectorAll("#locationDetail");
+var text=customerLocation?(order?customerLocation.lat.toFixed(5)+", "+customerLocation.lng.toFixed(5):"Location saved here; it will sync after checkout."):("Your exact location is only shared with the rider.");
+detail.forEach(function(el){el.textContent=text});
+}
+async function saveCustomerLocation(){
+if(!supabaseClient||view!=="done"||!order||!order.id||!customerLocation)return;
+try{
+var result=await supabaseClient.from("delivery_locations").upsert({
+order_id:order.id,
+latitude:customerLocation.lat,
+longitude:customerLocation.lng,
+accuracy_m:customerLocation.accuracy,
+is_sharing:locationSharing
+},{onConflict:"order_id"});
+if(result.error){
+console.error("Could not save live location:",result.error);
+if(!locationWriteWarning){toast("Live location could not sync. Check Supabase setup.");locationWriteWarning=true}
+return;
+}
+locationWriteWarning=false;
+}catch(error){
+console.error("Could not save live location:",error);
+if(!locationWriteWarning){toast("Live location could not sync. Check your connection.");locationWriteWarning=true}
+}
+}
+function sendLocationToRider(){
+if(!customerLocation){toast("Share your live location first.");return}
+var lat=customerLocation.lat,lng=customerLocation.lng;
+var maps="https://maps.google.com/?q="+lat+","+lng;
+var text="My location for order "+(order?("#"+order.id):"")+" is "+maps;
+if(navigator.share){
+navigator.share({title:"My delivery location",text:text}).catch(function(){});
+}else{
+window.open("https://wa.me/254735198313?text="+encodeURIComponent(text),"_blank","noopener");
+}
+}
+
+function add(k){var cv=cartVendor();if(cv&&cv!==k.split(":")[0]){toast("One shop per order. Clear your cart to switch shops.");return}
+if(!cv)customPickupMode=false;
+cart[k]=(cart[k]||0)+1;count();toast("Added "+find(k).n)}
+function openDrawer(v){$("drawer").classList.add("on");$("shade").classList.add("on");view=v||"cart";drawer()}
+function closeDrawer(){$("drawer").classList.remove("on");$("shade").classList.remove("on")}
+var view="cart";
+function drawer(){
+if(view==="cart"){$("dt").textContent="Your cart";var keys=Object.keys(cart);
+if(!keys.length){$("db").innerHTML='<p>Your cart is empty. Browse the listed items, or request a custom pickup for something not shown.</p><button class="btn dark" id="customPickupOnly">Request a custom pickup</button><button class="btn dark" id="goshop" style="width:100%;margin-top:8px">Browse shops</button>';return}
+var h="";keys.forEach(function(k){var f=find(k);h+='<div class="line"><div class="n">'+f.n+'<br><small>'+kes(f.p)+'</small></div><div class="q"><button data-m="'+k+'" aria-label="Remove one">−</button><b>'+cart[k]+'</b><button data-p="'+k+'" aria-label="Add one">+</button></div></div>'});
+h+='<div class="tot" style="margin-top:10px"><span>Subtotal</span><b>'+kes(sub())+'</b></div><p style="color:var(--mute);font-size:14px">Delivery fee is added at checkout.</p><div id="cartLocation">'+locationPanel()+'</div><button class="btn dark" id="tocheck" style="width:100%">Go to checkout</button><button class="x" id="clr" style="font-size:14px;margin-top:8px;text-decoration:underline">Clear cart</button>';
+$("db").innerHTML=h}
+else if(view==="check"){$("dt").textContent="Checkout";var h='<label for="cn">Your name</label><input id="cn" autocomplete="name"><label for="cp">Phone (M-Pesa number)</label><input id="cp" type="tel" autocomplete="tel" placeholder="07XX XXX XXX"><div class="custom-pickup-fields"><b>Need something picked up that is not listed?</b><p>Describe what the rider should collect and where to collect it. Leave both blank for a regular shop order. Custom pickup prices are confirmed before dispatch.</p><label for="customPickupDetails">What needs to be picked up?</label><textarea id="customPickupDetails" rows="2" placeholder="Describe the item or errand"></textarea><label for="customPickupLocation">Where should it be picked up?</label><input id="customPickupLocation" placeholder="Area, business name, or landmark"><button class="location-btn map-choice" type="button" data-open-map="customPickupLocation">Choose pickup on map</button></div><label for="ca">Delivery destination area (Thika)</label><select id="ca">';
+for(var a in AREAS)h+='<option value="'+a+'">'+a+" ("+kes(AREAS[a])+")</option>";
+h+='</select><label for="cl">Destination landmark or house details</label><textarea id="cl" rows="2" placeholder="e.g. Blue gate, near Thika Level 5 Hospital"></textarea><button class="location-btn map-choice" type="button" data-open-map="cl">Choose destination on map</button><div id="cartLocation">'+locationPanel()+'</div><label for="cm">Payment</label><select id="cm"><option>M-Pesa on delivery</option><option>Cash on delivery</option><option>M-Pesa now (STK push)</option></select><div id="sum" style="margin-top:12px"></div><p class="err" id="cerr"></p><button class="btn dark" id="place" style="width:100%">Place order</button>';
+$("db").innerHTML=h;sumUp()}
+else{$("dt").textContent="Order placed";var orderMessage=order.pay==="Quote required"?"The rider will confirm the pickup price with you before dispatch.":"Total "+kes(order.total)+" ("+order.pay+").";$("db").innerHTML='<p><b>Thank you, '+esc(order.name)+'!</b> Your order <b>#'+order.id+'</b> is confirmed.</p><p>'+orderMessage+' A rider will update your order status.</p>'+locationPanel()+'<button class="btn dark" id="orderWhatsApp" style="width:100%;margin-top:10px">Get updates on WhatsApp</button><button class="btn dark" id="seetrack" style="width:100%;margin-top:10px">Track my order</button>'}}
+function sumUp(){var f=AREAS[$("ca").value],custom=$("customPickupDetails").value.trim()||$("customPickupLocation").value.trim()||customPickupMode;
+if(custom){$("sum").innerHTML='<div class="tot"><span>Catalog subtotal</span><span>'+kes(sub())+'</span></div><div class="tot"><span>Listed-area delivery fee</span><span>'+kes(f)+'</span></div><div class="tot g"><span>Final price</span><span>To be confirmed</span></div>';return}
+$("sum").innerHTML='<div class="tot"><span>Subtotal</span><span>'+kes(sub())+'</span></div><div class="tot"><span>Delivery</span><span>'+kes(f)+'</span></div><div class="tot g"><span>Total</span><span>'+kes(sub()+f)+"</span></div>"}
+
+function kenyaWhatsAppNumber(value){
+var digits=String(value).replace(/\D/g,"");
+if(digits.charAt(0)==="0")digits="254"+digits.slice(1);
+return digits;
+}
+function whatsAppUrl(phone,message){
+return "https://wa.me/"+kenyaWhatsAppNumber(phone)+"?text="+encodeURIComponent(message);
+}
+function openWhatsApp(phone,message){
+window.open(whatsAppUrl(phone,message),"_blank","noopener,noreferrer");
+}
+async function sendCustomRequest(e){
+e.preventDefault();
+var name=$("rqName").value.trim(),phone=$("rqPhone").value.replace(/\s/g,""),service=$("rqService").value;
+var pickup=$("rqPickup").value.trim(),destination=$("rqDestination").value.trim();
+var details=$("rqDetails").value.trim(),preferred=$("rqTime").value;
+var err=$("rqError");err.textContent="";
+if(name.length<2)return err.textContent="Enter your name.";
+if(!/^(0|\+?254)[17]\d{8}$/.test(phone))return err.textContent="Enter a valid Kenyan phone number.";
+if(!service||pickup.length<3||destination.length<3||details.length<5||!preferred)return err.textContent="Complete all request details.";
+if(!$("rqConsent").checked)return err.textContent="Please agree to the delivery terms and privacy notice.";
+var button=$("rqSend"),whatsAppWindow=window.open("about:blank","_blank");
+if(!whatsAppWindow)return err.textContent="Allow pop-ups to continue to WhatsApp.";
+button.disabled=true;button.textContent="Saving request…";
+try{
+var user=await customerUser();
+var result=await supabaseClient.from("delivery_orders").insert({
+customer_id:user.id,
+customer_name:name,
+phone:phone,
+service_type:service,
+pickup_address:pickup,
+destination:destination,
+details:details,
+preferred_time:new Date(preferred).toISOString(),
+items:[],
+subtotal:0,
+delivery_fee:0,
+total:0,
+payment_method:"Quote required"
+}).select("id").single();
+if(result.error)throw result.error;
+var message=[
+"Hello Beshte Yangu, I submitted delivery request #"+result.data.id+". Please confirm the price and availability.",
+"Name: "+name,
+"Phone: "+phone,
+"Service: "+service,
+"Pickup: "+pickup,
+"Destination: "+destination,
+"Details: "+details,
+"Preferred time: "+new Date(preferred).toLocaleString(),
+"Please confirm the price and availability before dispatch."
+].join("\n");
+whatsAppWindow.location.href=whatsAppUrl("0735198313",message);
+$("requestForm").reset();
+toast("Request saved. Send the prepared WhatsApp message to finish.");
+}catch(error){
+console.error("Could not save delivery request:",error);
+whatsAppWindow.close();
+err.textContent="Could not save your request. Check the Supabase setup and try again.";
+}finally{
+button.disabled=false;button.textContent="Request a quote on WhatsApp";
+}
+}
+function sendOrderWhatsAppUpdate(){
+if(!order)return;
+var message=order.pay==="Quote required"
+?"Hello, I submitted custom pickup order #"+order.id+". Please confirm the price and send me delivery status updates."
+:"Hello, I placed order #"+order.id+" for "+kes(order.total)+". Please send me delivery status updates on this number.";
+openWhatsApp("0735198313",message);
+}
+
+async function customerUser(){
+if(!supabaseClient)throw new Error("Supabase client library did not load.");
+var sessionResult=await supabaseClient.auth.getSession();
+if(sessionResult.error)throw sessionResult.error;
+if(sessionResult.data.session)return sessionResult.data.session.user;
+var signInResult=await supabaseClient.auth.signInAnonymously();
+if(signInResult.error)throw signInResult.error;
+return signInResult.data.user;
+}
+async function place(){var n=$("cn").value.trim(),p=$("cp").value.replace(/\s/g,""),l=$("cl").value.trim();
+if(n.length<2)return $("cerr").textContent="Enter your name.";
+if(!/^(0|\+?254)[17]\d{8}$/.test(p))return $("cerr").textContent="Enter a valid Kenyan phone number, like 0712345678.";
+if(l.length<4)return $("cerr").textContent="Add a landmark so your rider can find you.";
+var customDetails=$("customPickupDetails").value.trim(),customLocation=$("customPickupLocation").value.trim(),cartKeys=Object.keys(cart);
+if((customDetails&&!customLocation)||(!customDetails&&customLocation))return $("cerr").textContent="Enter both what needs to be picked up and its pickup location.";
+if(customDetails&&(customDetails.length<5||customLocation.length<3))return $("cerr").textContent="Describe the pickup item and location in a little more detail.";
+if(!cartKeys.length&&!customDetails)return $("cerr").textContent="Add items to your cart or describe a custom pickup.";
+var f=AREAS[$("ca").value];
+var button=$("place");button.disabled=true;button.textContent="Placing order…";$("cerr").textContent="";
+try{
+var user=await customerUser();
+var itemRows=cartKeys.map(function(k){var item=find(k);return{name:item.n,quantity:cart[k],unit_price:item.p}});
+var subtotalAmount=sub(),shopName=cartKeys.length?find(cartKeys[0]).v.name:"";
+var hasCustomPickup=Boolean(customDetails),serviceType=hasCustomPickup?(cartKeys.length?"Shop order + custom pickup":"Custom pickup"):"shop_order";
+var pickupAddress=hasCustomPickup?(shopName?"Catalog pickup: "+shopName+"; custom pickup: "+customLocation:customLocation):shopName;
+var result=await supabaseClient.from("delivery_orders").insert({
+customer_id:user.id,
+customer_name:n,
+phone:p,
+service_type:serviceType,
+pickup_address:pickupAddress,
+destination:$("ca").value+" - "+l,
+details:hasCustomPickup?customDetails:"Shop order",
+preferred_time:"As soon as possible",
+items:itemRows,
+subtotal:subtotalAmount,
+delivery_fee:f,
+total:hasCustomPickup?0:subtotalAmount+f,
+payment_method:hasCustomPickup?"Quote required":$("cm").value
+}).select("id,status,rider_id,delivered_at").single();
+if(result.error)throw result.error;
+order={id:result.data.id,status:result.data.status,rider_id:result.data.rider_id,delivered_at:result.data.delivered_at,name:n,phone:p,area:$("ca").value,landmark:l,total:hasCustomPickup?0:subtotalAmount+f,pay:hasCustomPickup?"Quote required":$("cm").value,shop:shopName,location:customerLocation};
+try{localStorage.setItem("by_last_order",JSON.stringify({id:order.id,total:order.total}))}catch(e){}
+cart={};customPickupMode=false;count();view="done";drawer();startTrack();
+if(customerLocation)await saveCustomerLocation();
+}catch(error){
+console.error("Could not place order:",error);
+$("cerr").textContent="Could not place your order. Check your Supabase setup and try again.";
+button.disabled=false;button.textContent="Place order";
+}
+}
+
+var ORDER_STAGES=[["pending","Order received"],["confirmed","Rider accepted"],["preparing","Preparing for pickup"],["picked_up","Picked up"],["on_the_way","On the way"],["delivered","Delivered"]];
+function renderOrderProgress(status,riderId,deliveredAt){
+if(!order)return;
+order.status=status;order.rider_id=riderId;order.delivered_at=deliveredAt;
+var idx=ORDER_STAGES.findIndex(function(stage){return stage[0]===status});
+if(idx<0)idx=0;
+var label=status==="cancelled"?"Cancelled":ORDER_STAGES[idx][1];
+$("tsub").textContent="Order #"+order.id+" · "+label+(status==="delivered"&&deliveredAt?" at "+new Date(deliveredAt).toLocaleString():"");
+$("eta").textContent=status==="delivered"?"Delivery complete":status==="cancelled"?"Order cancelled":"Status: "+label;
+$("rname").textContent=riderId?"Beshte Yangu Rider":"Rider not assigned";
+$("rinfo").textContent=riderId?"Your delivery partner":"Waiting for the rider to accept";
+var html="";
+if(status==="cancelled")html='<li class="now">Order cancelled</li>';
+else ORDER_STAGES.forEach(function(stage,i){html+='<li class="'+(i<idx||status==="delivered"?"done":i===idx?"now":"")+'">'+stage[1]+"</li>"});
+$("steps").innerHTML=html;
+}
+function renderRiderLocation(location){
+var status=$("riderLocationStatus"),map=$("riderMap"),message=$("riderMapMessage"),link=$("openRiderMap");
+if(!status||!map||!message||!link)return;
+if(location&&riderLocationData&&new Date(location.updated_at).getTime()<new Date(riderLocationData.updated_at).getTime())return;
+riderLocationData=location||null;
+if(!location){
+status.textContent="Rider location is not available yet.";
+map.hidden=true;map.removeAttribute("src");message.hidden=false;link.hidden=true;
+return;
+}
+var latitude=Number(location.latitude),longitude=Number(location.longitude),updatedAt=new Date(location.updated_at);
+if(!isFinite(latitude)||latitude < -90||latitude > 90||!isFinite(longitude)||longitude < -180||longitude > 180||isNaN(updatedAt.getTime())){
+status.textContent="The rider's location update is invalid.";
+map.hidden=true;map.removeAttribute("src");message.hidden=false;link.hidden=true;
+return;
+}
+var age=Math.max(0,Date.now()-updatedAt.getTime()),live=location.is_sharing&&age<90000;
+status.textContent=live
+?"Live rider location · updated "+Math.max(1,Math.floor(age/1000))+" seconds ago."
+:(location.is_sharing?"Rider location is stale · last updated ":"Rider stopped sharing · last updated ")+updatedAt.toLocaleString();
+var lat=latitude.toFixed(6),lng=longitude.toFixed(6),latSpan=0.02,lngSpan=latSpan/Math.max(0.2,Math.cos(latitude*Math.PI/180));
+var bbox=[longitude-lngSpan/2,latitude-latSpan/2,longitude+lngSpan/2,latitude+latSpan/2].join(",");
+map.src="https://www.openstreetmap.org/export/embed.html?bbox="+encodeURIComponent(bbox)+"&layer=mapnik&marker="+encodeURIComponent(lat+","+lng);
+map.hidden=false;message.hidden=true;
+link.href="https://www.openstreetmap.org/?mlat="+encodeURIComponent(lat)+"&mlon="+encodeURIComponent(lng)+"#map=16/"+lat+"/"+lng;
+link.hidden=false;
+}
+function startTrack(){
+if(!order)return;
+if(orderChannel){supabaseClient.removeChannel(orderChannel);orderChannel=null}
+if(riderLocationChannel){supabaseClient.removeChannel(riderLocationChannel);riderLocationChannel=null}
+if($("trackLocation"))$("trackLocation").innerHTML=locationPanel();
+renderOrderProgress(order.status||"pending",order.rider_id||null,order.delivered_at||null);
+renderRiderLocation(null);
+if(riderLocationFreshnessTimer)clearInterval(riderLocationFreshnessTimer);
+riderLocationFreshnessTimer=setInterval(function(){if(riderLocationData)renderRiderLocation(riderLocationData)},15000);
+if(!supabaseClient)return;
+orderChannel=supabaseClient.channel("order-status-"+order.id)
+.on("postgres_changes",{event:"UPDATE",schema:"public",table:"delivery_orders",filter:"id=eq."+order.id},function(payload){
+renderOrderProgress(payload.new.status,payload.new.rider_id,payload.new.delivered_at);
+if(payload.new.status==="delivered")toast("Your delivery is complete.");
+})
+.subscribe();
+riderLocationChannel=supabaseClient.channel("rider-location-"+order.id)
+.on("postgres_changes",{event:"*",schema:"public",table:"rider_locations",filter:"order_id=eq."+order.id},function(payload){
+renderRiderLocation(payload.new);
+})
+.subscribe();
+supabaseClient.from("rider_locations").select("latitude,longitude,is_sharing,updated_at").eq("order_id",order.id).maybeSingle().then(function(result){
+if(result.error){console.error("Could not load rider location:",result.error);$("riderLocationStatus").textContent="Could not load the rider's location.";return}
+renderRiderLocation(result.data);
+});
+}
+function statusName(status){
+var stage=ORDER_STAGES.filter(function(item){return item[0]===status})[0];
+return stage?stage[1]:status;
+}
+function orderItemsText(items){
+if(!Array.isArray(items)||!items.length)return "No catalog items; see pickup details below.";
+return items.map(function(item){
+return esc(item.name||"Item")+" × "+Number(item.quantity||1)+" — "+kes(Number(item.unit_price||0));
+}).join("<br>");
+}
+function nextDeliveryStatus(status){
+var next={confirmed:"preparing",preparing:"picked_up",picked_up:"on_the_way",on_the_way:"delivered"};
+return next[status]||null;
+}
+async function loadRiderOrders(){
+if(!riderUser)return;
+var errorNode=$("riderDashboardError"),list=$("riderOrders");
+errorNode.textContent="";list.innerHTML="<p>Loading orders…</p>";
+try{
+var result=await riderClient.from("delivery_orders")
+.select("id,customer_name,phone,service_type,pickup_address,destination,details,preferred_time,items,subtotal,delivery_fee,total,payment_method,status,rider_id,created_at,delivered_at")
+.order("created_at",{ascending:false});
+if(result.error)throw result.error;
+var locationResult=await riderClient.from("delivery_locations").select("order_id,latitude,longitude,is_sharing,updated_at");
+if(locationResult.error)throw locationResult.error;
+var locations={};
+locationResult.data.forEach(function(location){locations[location.order_id]=location});
+var riderLocationResult=await riderClient.from("rider_locations").select("order_id,latitude,longitude,is_sharing,updated_at");
+if(riderLocationResult.error)throw riderLocationResult.error;
+var riderLocations={};
+riderLocationResult.data.forEach(function(location){riderLocations[location.order_id]=location});
+if(!result.data.length){list.innerHTML="<p>No delivery requests yet.</p>";return}
+var html="";
+result.data.forEach(function(row){
+var isAssigned=row.rider_id===riderUser.id;
+var location=locations[row.id];
+var riderLocation=riderLocations[row.id];
+var pickupMap=locationMapLink(row.pickup_address,"Open pickup pin");
+var destinationMap=locationMapLink(row.destination,"Open destination pin");
+var locationHtml=location&&location.is_sharing
+?'<p><b>Customer live location:</b> <a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+encodeURIComponent(location.latitude+","+location.longitude)+'">Open map</a> <small>(updated '+esc(new Date(location.updated_at).toLocaleString())+')</small></p>'
+:"";
+var action="";
+if(!row.rider_id&&row.status==="pending")action='<button class="btn dark" data-claim-order="'+esc(row.id)+'">Accept this delivery</button>';
+else if(isAssigned){
+var next=nextDeliveryStatus(row.status);
+if(next)action='<button class="btn dark" data-advance-order="'+esc(row.id)+'" data-next-status="'+next+'">Mark '+esc(statusName(next).toLowerCase())+'</button>';
+}
+var canShareLocation=isAssigned&&row.status!=="delivered"&&row.status!=="cancelled";
+var gpsLive=riderLocation&&riderLocation.is_sharing&&Date.now()-new Date(riderLocation.updated_at).getTime()<90000;
+var sharingThisOrder=riderLocationWatch!==null&&riderLocationOrderId===row.id;
+var canStopLocation=sharingThisOrder||(riderLocation&&riderLocation.is_sharing);
+var riderLocationHtml=riderLocation
+?'<p><b>Your GPS:</b> '+(gpsLive?"Sharing live":"Not currently sharing")+(riderLocation.updated_at?' · last update '+esc(new Date(riderLocation.updated_at).toLocaleString()):"")+'</p>'
+:(sharingThisOrder?'<p><b>Your GPS:</b> Waiting for your first location fix…</p>':"");
+var gpsButton="";
+if(canShareLocation){
+gpsButton=canStopLocation
+?'<button class="location-btn stop" data-stop-rider-gps="'+esc(row.id)+'">Stop sharing GPS</button>'
+:'<button class="location-btn" data-start-rider-gps="'+esc(row.id)+'">Share GPS with customer</button>';
+}
+var whatsapp=row.phone
+?'<button class="location-btn send" data-order-whatsapp="'+esc(row.phone)+'" data-order-id="'+esc(row.id)+'" data-order-status="'+esc(row.status)+'">Message customer on WhatsApp</button>'
+:"";
+var priceSummary=row.payment_method==="Quote required"
+?"<b>Quote:</b> Confirm with customer before dispatch."
+:'<b>Total:</b> '+kes(Number(row.total||0))+' ('+esc(row.payment_method||"Payment not specified")+')';
+html+='<article class="dashboard-order"><div class="dashboard-heading"><b>Order #'+esc(row.id)+'</b><span class="order-status">'+esc(statusName(row.status))+'</span></div>'+
+'<p><b>Customer:</b> '+esc(row.customer_name||"Customer")+' · <a href="tel:'+encodeURIComponent(row.phone||"")+'">'+esc(row.phone||"No phone supplied")+'</a></p>'+
+'<p><b>Service:</b> '+esc(row.service_type||"Delivery")+'<br><b>Pickup:</b> '+esc(row.pickup_address||"Not supplied")+(pickupMap?' · '+pickupMap:"")+'<br><b>Destination:</b> '+esc(row.destination||"Not supplied")+(destinationMap?' · '+destinationMap:"")+'</p>'+
+'<p><b>Items/details:</b><br>'+orderItemsText(row.items)+(row.details?'<br>'+esc(row.details):"")+'</p>'+
+'<p><b>Preferred time:</b> '+esc(row.preferred_time||"Not specified")+'<br>'+priceSummary+(row.delivered_at?'<br><b>Completed:</b> '+esc(new Date(row.delivered_at).toLocaleString()):"")+'</p>'+
+locationHtml+riderLocationHtml+'<div class="dashboard-actions">'+action+gpsButton+whatsapp+'</div></article>';
+});
+list.innerHTML=html;
+}catch(error){
+console.error("Could not load rider orders:",error);
+list.innerHTML="";
+errorNode.textContent="Could not load orders. Check your rider access and Supabase setup.";
+}
+}
+async function riderSignIn(e){
+e.preventDefault();
+var errorNode=$("riderLoginError"),button=$("riderLogin");
+errorNode.textContent="";button.disabled=true;button.textContent="Signing in…";
+try{
+if(!riderClient)throw new Error("Supabase client library did not load.");
+var auth=await riderClient.auth.signInWithPassword({email:$("riderEmail").value.trim(),password:$("riderPassword").value});
+if(auth.error)throw auth.error;
+var profile=await riderClient.from("rider_profiles").select("display_name,vehicle_info").eq("user_id",auth.data.user.id).maybeSingle();
+if(profile.error)throw profile.error;
+if(!profile.data){
+var signOut=await riderClient.auth.signOut();
+if(signOut.error)throw signOut.error;
+throw new Error("This user is not enabled as the rider.");
+}
+riderUser=auth.data.user;riderProfile=profile.data;
+$("riderLoginForm").hidden=true;$("riderWorkspace").hidden=false;
+$("riderWelcome").textContent="Signed in as "+riderProfile.display_name;
+subscribeRiderUpdates();
+await loadRiderOrders();
+}catch(error){
+console.error("Rider sign-in failed:",error);
+errorNode.textContent="Sign-in failed or this account is not authorized for the rider dashboard.";
+}finally{
+button.disabled=false;button.textContent="Sign in";
+}
+}
+function subscribeRiderUpdates(){
+if(riderChannel)riderClient.removeChannel(riderChannel);
+riderChannel=riderClient.channel("rider-updates-"+riderUser.id)
+.on("postgres_changes",{event:"*",schema:"public",table:"delivery_orders"},function(){loadRiderOrders()})
+.on("postgres_changes",{event:"*",schema:"public",table:"delivery_locations"},function(){loadRiderOrders()})
+.subscribe();
+}
+async function riderSignOut(){
+if(riderLocationOrderId&&!await stopRiderLocationShare(riderLocationOrderId,false))return;
+var result=await riderClient.auth.signOut();
+if(result.error){console.error("Rider sign-out failed:",result.error);$("riderDashboardError").textContent="Could not sign out. Please try again.";return}
+if(riderChannel){riderClient.removeChannel(riderChannel);riderChannel=null}
+riderUser=null;riderProfile=null;
+$("riderWorkspace").hidden=true;$("riderLoginForm").hidden=false;
+$("riderPassword").value="";$("riderOrders").innerHTML="";
+}
+async function claimDelivery(id,button){
+button.disabled=true;
+try{
+var result=await riderClient.rpc("claim_delivery_order",{requested_order_id:id});
+if(result.error)throw result.error;
+if(!result.data)throw new Error("Order has already been accepted.");
+await loadRiderOrders();
+}catch(error){
+console.error("Could not accept delivery:",error);
+$("riderDashboardError").textContent="Could not accept this delivery. Refresh the list and try again.";
+button.disabled=false;
+}
+}
+async function advanceDelivery(id,status,button){
+button.disabled=true;
+try{
+if(status==="delivered"&&!await stopRiderLocationShare(id,false))throw new Error("Could not stop GPS sharing.");
+var update={status:status};
+if(status==="delivered")update.delivered_at=new Date().toISOString();
+var result=await riderClient.from("delivery_orders").update(update).eq("id",id).eq("rider_id",riderUser.id).select("id").single();
+if(result.error)throw result.error;
+await loadRiderOrders();
+}catch(error){
+console.error("Could not update delivery status:",error);
+$("riderDashboardError").textContent="Could not update this delivery. Refresh and try again.";
+button.disabled=false;
+}
+}
+async function startRiderLocationShare(id,button){
+if(!navigator.geolocation){$("riderDashboardError").textContent="This browser does not support GPS location.";return}
+button.disabled=true;
+try{
+if(riderLocationOrderId&&riderLocationOrderId!==id){
+if(!await stopRiderLocationShare(riderLocationOrderId,false))throw new Error("Could not stop the previous GPS share.");
+}
+riderLocationOrderId=id;
+riderLocationSavedOnce=false;
+var generation=++riderLocationGeneration;
+riderLocationWatch=navigator.geolocation.watchPosition(async function(position){
+if(generation!==riderLocationGeneration||riderLocationOrderId!==id)return;
+try{
+var result=await riderClient.from("rider_locations").upsert({
+order_id:id,
+latitude:position.coords.latitude,
+longitude:position.coords.longitude,
+accuracy_m:position.coords.accuracy,
+is_sharing:true,
+updated_at:new Date().toISOString()
+},{onConflict:"order_id"});
+if(result.error)throw result.error;
+$("riderDashboardError").textContent="";
+if(!riderLocationSavedOnce){riderLocationSavedOnce=true;await loadRiderOrders()}
+}catch(error){
+console.error("Could not save rider location:",error);
+$("riderDashboardError").textContent="Could not share GPS. Check your connection and Supabase permissions.";
+await stopRiderLocationShare(id,false);
+}
+},async function(error){
+if(generation!==riderLocationGeneration)return;
+var message=error.code===1?"Location permission was denied.":error.code===3?"Could not get your location in time.":"Could not find your location.";
+$("riderDashboardError").textContent=message;
+await stopRiderLocationShare(id,false);
+},{enableHighAccuracy:true,maximumAge:5000,timeout:15000});
+await loadRiderOrders();
+}catch(error){
+console.error("Could not start rider GPS sharing:",error);
+$("riderDashboardError").textContent="Could not start GPS sharing. Check location permission and try again.";
+if(riderLocationOrderId===id){
+if(riderLocationWatch!==null)navigator.geolocation.clearWatch(riderLocationWatch);
+riderLocationWatch=null;riderLocationOrderId=null;riderLocationGeneration++;
+}
+button.disabled=false;
+}
+}
+async function stopRiderLocationShare(id,refresh){
+if(riderLocationOrderId===id){
+if(riderLocationWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(riderLocationWatch);
+riderLocationWatch=null;riderLocationOrderId=null;riderLocationGeneration++;
+}
+try{
+var result=await riderClient.from("rider_locations").update({is_sharing:false}).eq("order_id",id);
+if(result.error)throw result.error;
+if(refresh!==false&&riderUser)await loadRiderOrders();
+return true;
+}catch(error){
+console.error("Could not stop rider location sharing:",error);
+$("riderDashboardError").textContent="Could not stop GPS sharing on the server. Check your connection and try again.";
+return false;
+}
+}
+function sendRiderWhatsAppUpdate(phone,id,status){
+var message=status==="pending"
+?"Hello, I received your Beshte Yangu request #"+id+". I’ll confirm the delivery price and availability with you before dispatch."
+:"Beshte Yangu order #"+id+" update: "+statusName(status)+". Reply here if you need help.";
+openWhatsApp(phone,message);
+}
+
+document.addEventListener("click",function(e){var t=e.target,d=t.dataset||{};
+var mapPickerButton=t.closest&&t.closest("[data-open-map]");
+var claimButton=t.closest&&t.closest("[data-claim-order]");
+var advanceButton=t.closest&&t.closest("[data-advance-order]");
+var whatsappButton=t.closest&&t.closest("[data-order-whatsapp]");
+var startGpsButton=t.closest&&t.closest("[data-start-rider-gps]");
+var stopGpsButton=t.closest&&t.closest("[data-stop-rider-gps]");
+if(mapPickerButton)openLocationMap(mapPickerButton.dataset.openMap);
+else if(t.id==="closeMapPicker"||t.id==="mapPicker")closeLocationMap();
+else if(t.id==="saveMapLocation")saveSelectedMapLocation();
+else if(t.id==="useCurrentMapLocation")useCurrentLocationOnMap();
+else if(t.id==="orderWhatsApp")sendOrderWhatsAppUpdate();
+else if(claimButton)claimDelivery(claimButton.dataset.claimOrder,claimButton);
+else if(advanceButton)advanceDelivery(advanceButton.dataset.advanceOrder,advanceButton.dataset.nextStatus,advanceButton);
+else if(startGpsButton)startRiderLocationShare(startGpsButton.dataset.startRiderGps,startGpsButton);
+else if(stopGpsButton){stopGpsButton.disabled=true;stopRiderLocationShare(stopGpsButton.dataset.stopRiderGps,true).then(function(stopped){if(!stopped)stopGpsButton.disabled=false})}
+else if(whatsappButton)sendRiderWhatsAppUpdate(whatsappButton.dataset.orderWhatsapp,whatsappButton.dataset.orderId,whatsappButton.dataset.orderStatus);
+else if(t.id==="refreshOrders")loadRiderOrders();
+else if(t.id==="riderLogout")riderSignOut();
+else if(d.c){cat=d.c;renderTabs();renderVendors()}
+else if(d.k)add(d.k);
+else if(d.m){cart[d.m]--;if(cart[d.m]<1)delete cart[d.m];count();drawer()}
+else if(d.p){cart[d.p]++;count();drawer()}
+else if(t.id==="clr"){cart={};customPickupMode=false;count();drawer()}
+else if(t.id==="customPickupOnly"){customPickupMode=true;view="check";drawer()}
+else if(t.id==="tocheck"){view="check";drawer()}
+else if(t.id==="place")place();
+else if(t.id==="shareLocation")startLocationShare();
+else if(t.id==="stopLocation")stopLocationShare();
+else if(t.id==="sendLocation")sendLocationToRider();
+else if(t.id==="goshop"){closeDrawer();location.hash="shop"}
+else if(t.id==="seetrack"){closeDrawer();$("track").scrollIntoView()}
+else if(t.closest&&t.closest("#cartOpen"))openDrawer("cart");
+else if(t.id==="cx"||t.id==="shade")closeDrawer()});
+document.addEventListener("change",function(e){if(e.target.id==="ca")sumUp()});
+document.addEventListener("input",function(e){if(e.target.id==="customPickupDetails"||e.target.id==="customPickupLocation")sumUp()});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(!$("mapPicker").hidden)closeLocationMap();else closeDrawer()}});
+$("requestForm").addEventListener("submit",sendCustomRequest);
+$("riderLoginForm").addEventListener("submit",riderSignIn);
+
+var ah="";for(var a in AREAS)ah+="<span>"+a+" <b>"+kes(AREAS[a])+"</b></span>";$("areas").innerHTML=ah;
+renderTabs();renderVendors();

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Beshte Yangu – Delivery &amp; Errand Services</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<span class="brand">Beshte <b>Yangu</b></span>
+<nav><a href="#shop" class="hide">Order</a><a href="#track" class="hide">Track</a><a href="#contact">Contact</a>
+<button class="cartbtn" id="cartOpen" aria-label="Open cart">Cart (<span id="cc">0</span>)</button></nav>
+</div></header>
+
+<div class="hero"><div class="wrap">
+<span class="pill">Fast • Safe • Affordable</span>
+<h1>Your trusted delivery partner!</h1>
+<p>Looking for fast, reliable and affordable motorbike deliveries? We handle parcels, shopping, documents and personal errands with safe, door-to-door service. Serving Nyeri, Githurai, surrounding counties and other destinations upon request.</p>
+<a class="btn" href="#shop">Order now</a><a class="btn ghost" href="#custom-request">Request a quote</a><a class="btn ghost" href="tel:0735198313">Call: 0735 198 313</a>
+</div></div>
+
+<section id="shop"><div class="wrap">
+<h2>What do you need today?</h2>
+<p class="sub">Pick a category, add items, then check out. One shop per order.</p>
+<div class="tabs" id="tabs"></div>
+<div id="vendors"></div>
+</div></section>
+
+<section><div class="wrap">
+<h2>Our delivery and errand services</h2><p class="sub">Your delivery, our priority.</p>
+<div class="how">
+<div><h3>Parcel deliveries</h3><p>Fast, reliable door-to-door parcel transportation.</p></div>
+<div><h3>Shopping and errands</h3><p>Get help with shopping and everyday personal errands.</p></div>
+<div><h3>Documents</h3><p>Have important documents delivered safely.</p></div>
+<div><h3>Affordable service</h3><p>Convenient motorbike delivery at affordable rates.</p></div>
+</div>
+<h3 style="margin:26px 0 10px">Our service coverage</h3>
+<p class="sub">Nyeri, Githurai, surrounding counties and other destinations upon request.</p>
+<div class="areas"><span>Nyeri</span><span>Githurai</span><span>Surrounding counties</span><span>Other destinations upon request</span></div>
+<h3 style="margin:26px 0 10px">Standard Thika delivery fees</h3>
+<p class="sub">For destinations outside the listed local zones, contact us for a delivery quote.</p>
+<div class="areas" id="areas"></div>
+</div></section>
+
+<section id="custom-request"><div class="wrap">
+<h2>Request a delivery or errand</h2>
+<p class="sub">For parcels, shopping, documents, errands, or destinations outside the listed local zones. We’ll confirm the price and availability on WhatsApp before dispatch.</p>
+<form id="requestForm" class="request-form">
+<div class="form-grid">
+<div><label for="rqName">Your name</label><input id="rqName" autocomplete="name" required></div>
+<div><label for="rqPhone">Phone number</label><input id="rqPhone" type="tel" autocomplete="tel" placeholder="07XX XXX XXX" required></div>
+<div><label for="rqService">Service</label><select id="rqService" required><option value="">Choose a service</option><option>Parcel delivery</option><option>Shopping errand</option><option>Document delivery</option><option>Personal errand</option><option>Other</option></select></div>
+<div><label for="rqTime">Preferred date and time</label><input id="rqTime" type="datetime-local" required></div>
+<div><label for="rqPickup">Pickup location</label><input id="rqPickup" placeholder="Area and landmark" required></div>
+<div><label for="rqDestination">Destination</label><input id="rqDestination" placeholder="Area and landmark" required></div>
+<div class="full"><label for="rqDetails">What needs to be delivered or done?</label><textarea id="rqDetails" rows="3" minlength="5" required></textarea></div>
+</div>
+<label class="check-row"><input id="rqConsent" type="checkbox" required><span>I agree to the <a href="#policies">delivery terms and privacy notice</a>.</span></label>
+<p class="err" id="rqError" role="status"></p>
+<button class="btn dark" id="rqSend" type="submit">Request a quote on WhatsApp</button>
+</form>
+</div></section>
+
+<section id="track"><div class="wrap">
+<h2>Track your order</h2>
+<p class="sub" id="tsub">Place an order to see delivery progress updates from your rider.</p>
+<div class="tgrid">
+<div class="map"><p id="riderMapMessage" class="map-message">The rider’s live map will appear here when location sharing starts.</p><iframe id="riderMap" title="Live map showing your rider's location" loading="lazy" referrerpolicy="no-referrer" hidden></iframe></div>
+<div>
+<div class="eta" id="eta">–</div>
+<div class="rider"><span class="av">🏍️</span><div><b id="rname">Rider not assigned</b><div style="color:var(--mute);font-size:14px" id="rinfo">Assigned after you order</div></div></div>
+<p id="riderLocationStatus" class="location-status" aria-live="polite">Rider location is not available yet.</p>
+<a id="openRiderMap" class="map-link" target="_blank" rel="noopener noreferrer" hidden>Open location in map</a>
+<div id="trackLocation"></div>
+<ul class="steps" id="steps"></ul>
+<a class="btn dark" id="callr" href="tel:0735198313" style="margin-top:10px">Call support</a>
+</div></div>
+</div></section>
+
+<section id="contact"><div class="wrap">
+<h2>Contact us</h2><p class="sub">Real people, Monday to Sunday, 7:00 am to 10:00 pm.</p>
+<div class="contact">
+<a class="c" href="tel:0735198313">Call<b>0735 198 313</b></a>
+<a class="c" href="https://wa.me/254735198313">WhatsApp<b>0735 198 313</b></a>
+<a class="c" href="sms:0735198313">Text message<b>0735 198 313</b></a>
+<div class="c" style="border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--card)">Service coverage<b style="display:block;font-size:20px;color:var(--green)">Nyeri, Githurai, surrounding counties and other destinations upon request</b></div>
+</div></div></section>
+
+<section id="policies"><div class="wrap">
+<h2>Delivery terms and privacy</h2>
+<div class="policy-grid">
+<div class="policy-card"><h3>Delivery terms</h3><ul><li>Share accurate pickup, destination, contact, and item details.</li><li>For destinations outside listed local fee zones, confirm the quote and availability with us before dispatch.</li><li>Delivery progress is updated by the rider. The rider records completion in the order dashboard.</li><li>Do not request transport of illegal, dangerous, or prohibited items.</li></ul></div>
+<div class="policy-card"><h3>Your information and location</h3><ul><li>We use your contact and delivery details to respond to and complete your request.</li><li>Live GPS sharing is optional. It starts only when you choose to share it, and you can stop sharing at any time.</li><li>When enabled for an order, your latest location is stored for that order and is available to you and the assigned rider.</li><li>Map pins you choose are stored with your order and shared with the rider. OpenStreetMap receives requests for the map area you view.</li><li>Rider map links open Google Maps and send the selected coordinates to Google when opened.</li><li>The rider can also choose to share their GPS for your active order; you can see its latest update here.</li><li>WhatsApp opens with a prepared message only when you choose to send a request or update.</li></ul></div>
+</div>
+</div></section>
+
+<section id="rider-dashboard"><div class="wrap">
+<h2>Rider dashboard</h2><p class="sub">Sign in to view and update delivery orders. Rider accounts are created by the administrator.</p>
+<form id="riderLoginForm" class="rider-login">
+<label for="riderEmail">Rider email</label><input id="riderEmail" type="email" autocomplete="username" required>
+<label for="riderPassword">Password</label><input id="riderPassword" type="password" autocomplete="current-password" required>
+<p class="err" id="riderLoginError" role="status"></p>
+<button class="btn dark" id="riderLogin" type="submit">Sign in</button>
+</form>
+<div id="riderWorkspace" hidden>
+<div class="dashboard-heading"><b id="riderWelcome"></b><div><button class="location-btn" id="refreshOrders" type="button">Refresh</button> <button class="location-btn stop" id="riderLogout" type="button">Sign out</button></div></div>
+<p class="err" id="riderDashboardError" role="status"></p>
+<p class="sub">For an assigned active order, choose “Share GPS with customer” to start. Location sharing requires browser permission and can be stopped at any time.</p>
+<div id="riderOrders"></div>
+</div>
+</div></section>
+
+<footer><div class="wrap">© 2026 Beshte Yangu. Nyeri, Githurai, surrounding counties and destinations upon request. Call 0735 198 313. <a href="#rider-dashboard">Rider login</a></div></footer>
+
+<div class="shade" id="shade"></div>
+<aside class="drawer" id="drawer" aria-label="Cart and checkout">
+<div class="dh"><h3 id="dt">Your cart</h3><button class="x" id="cx" aria-label="Close">×</button></div>
+<div class="db" id="db"></div>
+</aside>
+<div class="toast" id="toast" role="status"></div>
+<div id="mapPicker" class="map-picker" hidden>
+<div class="map-picker-card" role="dialog" aria-modal="true" aria-labelledby="mapPickerTitle">
+<div class="map-picker-heading"><h2 id="mapPickerTitle">Choose a location</h2><button class="x" id="closeMapPicker" type="button" aria-label="Close map">×</button></div>
+<p id="mapPickerStatus" class="sub" aria-live="polite">Tap the map to place a pin, or drag the pin to adjust it.</p>
+<div id="locationMap" class="location-map"></div>
+<div class="map-picker-actions"><button class="location-btn" id="useCurrentMapLocation" type="button">Use my current location</button><button class="btn dark" id="saveMapLocation" type="button" disabled>Use this pin</button></div>
+</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="script.js"></script>
+</body>
+</html>
