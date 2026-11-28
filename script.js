@@ -9,6 +9,7 @@ var cart={},cat="all",order=null,orderChannel=null,riderLocationChannel=null,rid
 var locationWatch=null,customerLocation=null,locationSharing=false;
 var riderLocationWatch=null,riderLocationOrderId=null,riderLocationGeneration=0,riderLocationData=null,riderLocationFreshnessTimer=null,riderLocationSavedOnce=false;
 var locationMap=null,locationMarker=null,mapPickerTarget=null,selectedMapPoint=null;
+var customerAuthMode="signin",pendingPwaInstall=null;
 var SUPABASE_URL="https://bsidtqkdotitywdppyny.supabase.co";
 var SUPABASE_PUBLISHABLE_KEY="sb_publishable_A1nPFqaa8ecHJ90K6mIObQ_LDzP92mU";
 var supabaseClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY):null;
@@ -211,6 +212,103 @@ return "https://wa.me/"+kenyaWhatsAppNumber(phone)+"?text="+encodeURIComponent(m
 }
 function openWhatsApp(phone,message){
 window.open(whatsAppUrl(phone,message),"_blank","noopener,noreferrer");
+}
+function setCustomerAuthMode(mode){
+customerAuthMode=mode;
+$("accountTitle").textContent=mode==="signup"?"Create customer account":"Customer account";
+$("accountDescription").textContent=mode==="signup"?"Create an account to keep your orders linked to you. Guest checkout remains available.":"Sign in or create an account. You can also continue ordering as a guest.";
+$("customerAuthSubmit").textContent=mode==="signup"?"Create account":"Sign in";
+$("customerPassword").autocomplete=mode==="signup"?"new-password":"current-password";
+$("toggleCustomerAuth").textContent=mode==="signup"?"Already have an account? Sign in":"Create an account";
+$("customerAuthError").textContent="";
+}
+function updateCustomerAccountUI(user){
+var accountButton=$("accountOpen");
+if(!accountButton)return;
+var signedIn=Boolean(user&&!user.is_anonymous);
+accountButton.textContent=signedIn?"Account":"Sign in";
+$("customerAuthForm").hidden=signedIn;
+$("customerAccountActions").hidden=!signedIn;
+$("customerAccountEmail").textContent=signedIn?user.email:"";
+}
+function openCustomerAccount(){
+var dialog=$("accountDialog");
+if(!dialog)return;
+setCustomerAuthMode("signin");
+if(supabaseClient){
+supabaseClient.auth.getSession().then(function(result){
+if(result.error){console.error("Could not check customer sign-in:",result.error);$("customerAuthError").textContent="Could not check your account. Please try again."}
+else updateCustomerAccountUI(result.data.session&&result.data.session.user);
+});
+}else updateCustomerAccountUI(null);
+dialog.showModal();
+}
+async function submitCustomerAuth(e){
+e.preventDefault();
+var errorNode=$("customerAuthError"),button=$("customerAuthSubmit");
+errorNode.textContent="";
+button.disabled=true;
+button.textContent=customerAuthMode==="signup"?"Creating account…":"Signing in…";
+try{
+if(!supabaseClient)throw new Error("The account service did not load. Check your connection and try again.");
+var email=$("customerEmail").value.trim(),password=$("customerPassword").value;
+if(customerAuthMode==="signup"){
+var sessionResult=await supabaseClient.auth.getSession();
+if(sessionResult.error)throw sessionResult.error;
+var activeUser=sessionResult.data.session&&sessionResult.data.session.user,result;
+if(activeUser&&!activeUser.is_anonymous)throw new Error("You are already signed in. Sign out before creating another account.");
+if(activeUser){
+result=await supabaseClient.auth.updateUser({email:email,password:password},{emailRedirectTo:location.href});
+if(result.error)throw result.error;
+if(result.data.user&&!result.data.user.is_anonymous&&sessionResult.data.session){
+$("accountDialog").close();toast("Your account is ready.");
+}else{
+errorNode.textContent="Check your email to confirm the address, then sign in. Orders from this guest session stay linked to this account.";
+}
+}else{
+result=await supabaseClient.auth.signUp({email:email,password:password,options:{emailRedirectTo:location.href}});
+if(result.error)throw result.error;
+if(result.data.session){
+$("accountDialog").close();toast("Your account is ready.");
+}else{
+errorNode.textContent="Check your email to confirm your account, then sign in.";
+}
+}
+}else{
+var signInResult=await supabaseClient.auth.signInWithPassword({email:email,password:password});
+if(signInResult.error)throw signInResult.error;
+$("customerPassword").value="";
+$("accountDialog").close();toast("Signed in successfully.");
+}
+}catch(error){
+console.error("Customer account action failed:",error);
+errorNode.textContent=error.message||"Could not complete the account request. Please try again.";
+}finally{
+button.disabled=false;
+button.textContent=customerAuthMode==="signup"?"Create account":"Sign in";
+}
+}
+async function signOutCustomer(){
+if(!supabaseClient)return;
+var result=await supabaseClient.auth.signOut();
+if(result.error){
+console.error("Customer sign-out failed:",result.error);
+$("customerAuthError").textContent="Could not sign out. Please try again.";
+return;
+}
+$("accountDialog").close();toast("Signed out.");
+}
+async function installPwa(){
+if(!pendingPwaInstall)return;
+try{
+await pendingPwaInstall.prompt();
+await pendingPwaInstall.userChoice;
+pendingPwaInstall=null;
+var button=$("installApp");
+if(button)button.hidden=true;
+}catch(error){
+console.error("Could not prompt to install the app:",error);
+}
 }
 async function sendCustomRequest(e){
 e.preventDefault();
@@ -616,13 +714,20 @@ openWhatsApp(phone,message);
 }
 
 document.addEventListener("click",function(e){var t=e.target,d=t.dataset||{};
+var accountOpenButton=t.closest&&t.closest("#accountOpen");
+var installButton=t.closest&&t.closest("#installApp");
 var mapPickerButton=t.closest&&t.closest("[data-open-map]");
 var claimButton=t.closest&&t.closest("[data-claim-order]");
 var advanceButton=t.closest&&t.closest("[data-advance-order]");
 var whatsappButton=t.closest&&t.closest("[data-order-whatsapp]");
 var startGpsButton=t.closest&&t.closest("[data-start-rider-gps]");
 var stopGpsButton=t.closest&&t.closest("[data-stop-rider-gps]");
-if(mapPickerButton)openLocationMap(mapPickerButton.dataset.openMap);
+if(accountOpenButton)openCustomerAccount();
+else if(installButton)installPwa();
+else if(t.id==="closeAccountDialog"||t.id==="accountDialog")$("accountDialog").close();
+else if(t.id==="toggleCustomerAuth")setCustomerAuthMode(customerAuthMode==="signin"?"signup":"signin");
+else if(t.id==="customerSignOut")signOutCustomer();
+else if(mapPickerButton)openLocationMap(mapPickerButton.dataset.openMap);
 else if(t.id==="closeMapPicker"||t.id==="mapPicker")closeLocationMap();
 else if(t.id==="saveMapLocation")saveSelectedMapLocation();
 else if(t.id==="useCurrentMapLocation")useCurrentLocationOnMap();
@@ -657,4 +762,19 @@ $("requestForm").addEventListener("submit",sendCustomRequest);
 var ah="";for(var a in AREAS)ah+="<span>"+a+" <b>"+kes(AREAS[a])+"</b></span>";$("areas").innerHTML=ah;
 renderTabs();renderVendors();
 }
+if($("customerAuthForm")){
+$("customerAuthForm").addEventListener("submit",submitCustomerAuth);
+if(supabaseClient)supabaseClient.auth.onAuthStateChange(function(event,session){updateCustomerAccountUI(session&&session.user)});
+}
 if($("riderLoginForm"))$("riderLoginForm").addEventListener("submit",riderSignIn);
+window.addEventListener("beforeinstallprompt",function(event){
+event.preventDefault();pendingPwaInstall=event;
+var installButton=$("installApp");if(installButton)installButton.hidden=false;
+});
+window.addEventListener("appinstalled",function(){
+var installButton=$("installApp");if(installButton)installButton.hidden=true;
+pendingPwaInstall=null;
+});
+if("serviceWorker" in navigator&&(location.protocol==="https:"||location.hostname==="localhost"||location.hostname==="127.0.0.1")){
+navigator.serviceWorker.register("./service-worker.js").catch(function(error){console.error("Could not register the app service worker:",error)});
+}

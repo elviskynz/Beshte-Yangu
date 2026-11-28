@@ -80,6 +80,16 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
 .policy-card ul{margin:0;padding-left:20px}
 .policy-card li+li{margin-top:8px}
 .rider-login{max-width:420px}
+.accountbtn{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:8px;padding:7px 10px;font-size:14px}
+.accountbtn:hover{background:rgba(255,255,255,.15)}
+.account-dialog{width:min(440px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--bg);color:var(--ink)}
+.account-dialog::backdrop{background:rgba(0,0,0,.65)}
+.account-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.account-dialog-heading h2{font-size:24px;margin:0}
+.account-dialog>.sub{margin:8px 0 14px}
+.account-dialog .btn{width:100%;margin-top:8px}
+.account-switch{display:block;margin:10px auto 0;border:0;background:none;color:var(--green);font:inherit;text-decoration:underline}
+.install-btn[hidden]{display:none}
 .dashboard-heading,.dashboard-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .dashboard-order{margin:12px 0}
 .dashboard-order p{margin:8px 0}
