@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rider Portal – Beshte Yangu</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<span class="brand">Beshte <b>Yangu</b></span>
+<nav><a href="index.html">Customer home</a></nav>
+</div></header>
+
+<main>
+<section><div class="wrap">
+<h1>Rider portal</h1>
+<p class="sub">Sign in to view and update delivery orders. Rider accounts are created by the administrator.</p>
+<form id="riderLoginForm" class="rider-login">
+<label for="riderEmail">Rider email</label><input id="riderEmail" type="email" autocomplete="username" required>
+<label for="riderPassword">Password</label><input id="riderPassword" type="password" autocomplete="current-password" required>
+<p class="err" id="riderLoginError" role="status"></p>
+<button class="btn dark" id="riderLogin" type="submit">Sign in</button>
+</form>
+<div id="riderWorkspace" hidden>
+<div class="dashboard-heading"><b id="riderWelcome"></b><div><button class="location-btn" id="refreshOrders" type="button">Refresh</button> <button class="location-btn stop" id="riderLogout" type="button">Sign out</button></div></div>
+<p class="err" id="riderDashboardError" role="status"></p>
+<p class="sub">For an assigned active order, choose “Share GPS with customer” to start. Location sharing requires browser permission and can be stopped at any time.</p>
+<div id="riderOrders"></div>
+</div>
+</div></section>
+</main>
+
+<footer><div class="wrap">Beshte Yangu Rider Portal</div></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="script.js"></script>
+</body>
+</html>

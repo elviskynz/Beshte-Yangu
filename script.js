@@ -1,6 +1,6 @@
 var ITEMS=[
 {id:"food",ic:"🍗",cat:"Food",name:"Thika Bites",note:"Chips, burgers and pilau",items:[["Chicken and chips",450],["Beef burger",380],["Pilau beef",300],["Chapati and beans",150]]},
-{id:"groc",ic:"🥬",cat:"Groceries",name:"Mama Mboga Fresh",note:"Fresh from Thika market",items:[["Tomatoes, 1 kg",120],["Onions, 1 kg",130],["Sukuma wiki bunch",30],["Milk, 500 ml",60],["Eggs, tray of 30",480]]},
+{id:"groc",ic:"🥬",cat:"Groceries",name:"Mama Mboga Fresh",note:"Fresh from Thika market",items:[["Tomatoes, 1 kg",120],["Onions, 1 kg",130],["Sukuma wiki bunch",30],["Milk, 500 ml",100],["Eggs, tray of 30",480]]},
 {id:"pharm",ic:"💊",cat:"Pharmacy",name:"Blue Cross Pharmacy",note:"Over-the-counter essentials",items:[["Paracetamol, 20 tablets",90],["Hand sanitizer",150],["Bandage roll",80],["Vitamin C, 30 tablets",250]]},
 {id:"par",ic:"📦",cat:"Parcels",name:"Send a parcel",note:"Rider collects from you",items:[["Small parcel (envelope)",150],["Medium parcel (box)",250],["Large parcel (bag)",400]]}
 ];
@@ -651,9 +651,10 @@ else if(t.closest&&t.closest("#cartOpen"))openDrawer("cart");
 else if(t.id==="cx"||t.id==="shade")closeDrawer()});
 document.addEventListener("change",function(e){if(e.target.id==="ca")sumUp()});
 document.addEventListener("input",function(e){if(e.target.id==="customPickupDetails"||e.target.id==="customPickupLocation")sumUp()});
-document.addEventListener("keydown",function(e){if(e.key==="Escape"){if(!$("mapPicker").hidden)closeLocationMap();else closeDrawer()}});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"){var picker=$("mapPicker");if(picker&&!picker.hidden)closeLocationMap();else if($("drawer"))closeDrawer()}});
+if($("requestForm")){
 $("requestForm").addEventListener("submit",sendCustomRequest);
-$("riderLoginForm").addEventListener("submit",riderSignIn);
-
 var ah="";for(var a in AREAS)ah+="<span>"+a+" <b>"+kes(AREAS[a])+"</b></span>";$("areas").innerHTML=ah;
 renderTabs();renderVendors();
+}
+if($("riderLoginForm"))$("riderLoginForm").addEventListener("submit",riderSignIn);
