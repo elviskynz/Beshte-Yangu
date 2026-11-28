@@ -1,4 +1,4 @@
-var CACHE_NAME="beshte-yangu-shell-v1";
+var CACHE_NAME="beshte-yangu-shell-v2";
 var APP_SHELL=["./","./index.html","./rider.html","./style.css","./script.js","./manifest.webmanifest","./app-icon-192.png","./app-icon-512.png"];
 
 self.addEventListener("install",function(event){
