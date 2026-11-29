@@ -661,20 +661,28 @@ function nextDeliveryStatus(status){
 var next={confirmed:"preparing",preparing:"picked_up",picked_up:"on_the_way",on_the_way:"delivered"};
 return next[status]||null;
 }
+function queryWithTimeout(query,description){
+return new Promise(function(resolve,reject){
+var timer=setTimeout(function(){reject(new Error("Timed out while "+description+". Check your connection and Supabase permissions."))},15000);
+query.then(function(result){clearTimeout(timer);resolve(result)},function(error){clearTimeout(timer);reject(error)});
+});
+}
 async function loadRiderOrders(){
 if(!riderUser)return;
 var errorNode=$("riderDashboardError"),list=$("riderOrders");
-errorNode.textContent="";list.innerHTML="<p>Loading orders…</p>";
+var previousOrders=list.innerHTML.trim();
+errorNode.textContent="";
+if(!previousOrders)list.innerHTML="<p>Loading orders…</p>";
 try{
-var result=await riderClient.from("delivery_orders")
+var result=await queryWithTimeout(riderClient.from("delivery_orders")
 .select("id,customer_name,phone,service_type,pickup_address,destination,details,preferred_time,items,subtotal,delivery_fee,distance_km,total,payment_method,status,rider_id,created_at,delivered_at")
-.order("created_at",{ascending:false});
+.order("created_at",{ascending:false}),"loading delivery orders");
 if(result.error)throw result.error;
-var locationResult=await riderClient.from("delivery_locations").select("order_id,latitude,longitude,is_sharing,updated_at");
+var locationResult=await queryWithTimeout(riderClient.from("delivery_locations").select("order_id,latitude,longitude,is_sharing,updated_at"),"loading customer locations");
 if(locationResult.error)throw locationResult.error;
 var locations={};
 locationResult.data.forEach(function(location){locations[location.order_id]=location});
-var riderLocationResult=await riderClient.from("rider_locations").select("order_id,latitude,longitude,is_sharing,updated_at");
+var riderLocationResult=await queryWithTimeout(riderClient.from("rider_locations").select("order_id,latitude,longitude,is_sharing,updated_at"),"loading rider locations");
 if(riderLocationResult.error)throw riderLocationResult.error;
 var riderLocations={};
 riderLocationResult.data.forEach(function(location){riderLocations[location.order_id]=location});
@@ -724,8 +732,8 @@ locationHtml+riderLocationHtml+'<div class="dashboard-actions">'+action+gpsButto
 list.innerHTML=html;
 }catch(error){
 console.error("Could not load rider orders:",error);
-list.innerHTML="";
-errorNode.textContent="Could not load orders. Check your rider access and Supabase setup.";
+if(!previousOrders)list.innerHTML="";
+errorNode.textContent="Could not load orders: "+(error&&error.message?error.message:"Check your rider access and Supabase setup.");
 }
 }
 async function riderSignIn(e){
