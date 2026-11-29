@@ -6,7 +6,7 @@ var ITEMS=[
 var cart={},cat="all",order=null,orderChannel=null,riderLocationChannel=null,riderUser=null,riderProfile=null,riderChannel=null,customPickupMode=false,selectedService=null;
 var locationWatch=null,customerLocation=null,locationSharing=false;
 var riderLocationWatch=null,riderLocationOrderId=null,riderLocationGeneration=0,riderLocationData=null,riderLocationFreshnessTimer=null,riderLocationSavedOnce=false;
-var locationMap=null,locationMarker=null,mapPickerTarget=null,selectedMapPoint=null;
+var locationMap=null,locationMarker=null,mapPickerTarget=null,selectedMapPoint=null,lastLocationSearchAt=0,locationSearchGeneration=0;
 var customerAuthMode="signin",pendingPwaInstall=null,currentDeliveryQuote=null,deliveryQuoteTimer=null,deliveryQuoteGeneration=0;
 var SUPABASE_URL="https://bsidtqkdotitywdppyny.supabase.co";
 var SUPABASE_PUBLISHABLE_KEY="sb_publishable_A1nPFqaa8ecHJ90K6mIObQ_LDzP92mU";
@@ -31,6 +31,7 @@ var coordinates=pin.latitude+","+pin.longitude;
 return'<a target="_blank" rel="noopener noreferrer" href="https://maps.google.com/?q='+encodeURIComponent(coordinates)+'">'+esc(label)+'</a>';
 }
 function setSelectedMapPoint(point){
+locationSearchGeneration++;
 selectedMapPoint={latitude:point.lat,longitude:point.lng};
 if(!locationMarker){
 locationMarker=window.L.marker(point,{draggable:true}).addTo(locationMap);
@@ -43,7 +44,9 @@ function openLocationMap(fieldId){
 if(fieldId!=="customPickupLocation"&&fieldId!=="cl")return;
 var field=$(fieldId);
 if(!field)return;
+locationSearchGeneration++;
 mapPickerTarget=fieldId;selectedMapPoint=null;
+$("locationSearchQuery").value="";
 $("mapPicker").hidden=false;
 $("saveMapLocation").disabled=true;
 $("mapPickerStatus").textContent="Tap the map to place a pin, or drag the pin to adjust it.";
@@ -74,14 +77,48 @@ console.error("Could not open the location map:",error);
 $("mapPickerStatus").textContent="The map could not load. Check your internet connection and try again.";
 }
 }
+async function searchMapLocation(event){
+event.preventDefault();
+var generation=++locationSearchGeneration,target=mapPickerTarget;
+var query=$("locationSearchQuery").value.trim();
+if(query.length<3){$("mapPickerStatus").textContent="Enter at least 3 characters to search.";return}
+if(!locationMap){$("mapPickerStatus").textContent="The map has not loaded yet. Check your internet connection and try again.";return}
+if(Date.now()-lastLocationSearchAt<1100){$("mapPickerStatus").textContent="Please wait a moment before searching again.";return}
+var button=$("locationSearchButton");
+button.disabled=true;
+lastLocationSearchAt=Date.now();
+$("mapPickerStatus").textContent="Searching OpenStreetMap…";
+try{
+var url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ke&q="+encodeURIComponent(query);
+var response=await fetch(url,{headers:{"Accept":"application/json"},referrerPolicy:"strict-origin-when-cross-origin"});
+if(!response.ok)throw new Error("Place search returned HTTP "+response.status+".");
+var results=await response.json();
+if(generation!==locationSearchGeneration||$("mapPicker").hidden||mapPickerTarget!==target)return;
+if(!Array.isArray(results)||!results.length){$("mapPickerStatus").textContent="No matching places found. Try a nearby landmark or area.";return}
+var latitude=Number(results[0].lat),longitude=Number(results[0].lon);
+if(!isFinite(latitude)||latitude < -90||latitude > 90||!isFinite(longitude)||longitude < -180||longitude > 180)throw new Error("The place search returned invalid coordinates.");
+var point={lat:latitude,lng:longitude};
+locationMap.setView(point,17);
+setSelectedMapPoint(point);
+$("mapPickerStatus").textContent="Found "+String(results[0].display_name||query)+". Drag the pin to the exact spot if needed.";
+}catch(error){
+console.error("Could not search for a map location:",error);
+$("mapPickerStatus").textContent="Could not search for that place. Check your connection or try another landmark.";
+}finally{
+button.disabled=false;
+}
+}
 function useCurrentLocationOnMap(){
 if(!navigator.geolocation){$("mapPickerStatus").textContent="This browser does not support location access.";return}
 if(!locationMap){$("mapPickerStatus").textContent="The map has not loaded yet. Check your internet connection and try again.";return}
+var generation=++locationSearchGeneration,target=mapPickerTarget;
 $("mapPickerStatus").textContent="Finding your current location…";
 navigator.geolocation.getCurrentPosition(function(position){
+if(generation!==locationSearchGeneration||$("mapPicker").hidden||mapPickerTarget!==target)return;
 var point={lat:position.coords.latitude,lng:position.coords.longitude};
 locationMap.setView(point,17);setSelectedMapPoint(point);
 },function(error){
+if(generation!==locationSearchGeneration||$("mapPicker").hidden||mapPickerTarget!==target)return;
 $("mapPickerStatus").textContent=error.code===1?"Location permission was denied.":"Could not find your current location. You can still tap the map to choose a pin.";
 },{enableHighAccuracy:true,maximumAge:10000,timeout:15000});
 }
@@ -95,6 +132,7 @@ field.dispatchEvent(new Event("input",{bubbles:true}));
 closeLocationMap();
 }
 function closeLocationMap(){
+locationSearchGeneration++;
 $("mapPicker").hidden=true;
 mapPickerTarget=null;
 selectedMapPoint=null;
@@ -835,6 +873,7 @@ if($("requestForm")){
 $("requestForm").addEventListener("submit",sendCustomRequest);
 renderTabs();renderVendors();
 }
+if($("locationSearchForm"))$("locationSearchForm").addEventListener("submit",searchMapLocation);
 if($("customerAuthForm")){
 $("customerAuthForm").addEventListener("submit",submitCustomerAuth);
 if(supabaseClient)supabaseClient.auth.onAuthStateChange(function(event,session){updateCustomerAccountUI(session&&session.user)});

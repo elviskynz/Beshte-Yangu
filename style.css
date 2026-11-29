@@ -74,6 +74,12 @@ h2{font-size:30px;font-weight:800;margin-bottom:6px}
 .map-picker-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .map-picker-heading h2{margin:0;font-size:24px}
 .map-picker-card .sub{margin:0 0 10px}
+.location-search{margin:10px 0 4px}
+.location-search label{margin:0 0 5px}
+.location-search-row{display:flex;gap:8px}
+.location-search-row input{min-width:0;flex:1}
+.location-search-row button{flex:0 0 auto}
+.map-search-note{margin:0 0 8px;color:var(--mute);font-size:12px}
 .location-map{height:min(55vh,480px);min-height:270px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .map-picker-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:12px}
 .map-picker-actions button:disabled{opacity:.55;cursor:not-allowed}

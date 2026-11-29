@@ -96,7 +96,7 @@
 <h2>Delivery terms and privacy</h2>
 <div class="policy-grid">
 <div class="policy-card"><h3>Delivery terms</h3><ul><li>Share accurate pickup, destination, contact, and item details.</li><li>Custom requests and routes that cannot be calculated require confirmation of the price and availability before dispatch.</li><li>Delivery progress is updated by the rider. The rider records completion in the order dashboard.</li><li>Do not request transport of illegal, dangerous, or prohibited items.</li></ul></div>
-<div class="policy-card"><h3>Your information and location</h3><ul><li>We use your contact and delivery details to respond to and complete your request.</li><li>Live GPS sharing is optional. It starts only when you choose to share it, and you can stop sharing at any time.</li><li>When enabled for an order, your latest location is stored for that order and is available to you and the assigned rider.</li><li>Map pins you choose are stored with your order and shared with the rider. OpenStreetMap receives requests for the map area you view.</li><li>Rider map links open Google Maps and send the selected coordinates to Google when opened.</li><li>The rider can also choose to share their GPS for your active order; you can see its latest update here.</li><li>WhatsApp opens with a prepared message only when you choose to send a request or update.</li></ul></div>
+<div class="policy-card"><h3>Your information and location</h3><ul><li>We use your contact and delivery details to respond to and complete your request.</li><li>Live GPS sharing is optional. It starts only when you choose to share it, and you can stop sharing at any time.</li><li>When enabled for an order, your latest location is stored for that order and is available to you and the assigned rider.</li><li>Map pins you choose are stored with your order and shared with the rider. OpenStreetMap receives requests for the map area you view.</li><li>When you search for an area or landmark in the map picker, your search text is sent to OpenStreetMap’s Nominatim service to find matching locations.</li><li>Rider map links open Google Maps and send the selected coordinates to Google when opened.</li><li>The rider can also choose to share their GPS for your active order; you can see its latest update here.</li><li>WhatsApp opens with a prepared message only when you choose to send a request or update.</li></ul></div>
 </div>
 </div></section>
 
@@ -127,6 +127,11 @@
 <div id="mapPicker" class="map-picker" hidden>
 <div class="map-picker-card" role="dialog" aria-modal="true" aria-labelledby="mapPickerTitle">
 <div class="map-picker-heading"><h2 id="mapPickerTitle">Choose a location</h2><button class="x" id="closeMapPicker" type="button" aria-label="Close map">×</button></div>
+<form id="locationSearchForm" class="location-search">
+<label for="locationSearchQuery">Search for an area or landmark</label>
+<div class="location-search-row"><input id="locationSearchQuery" type="search" placeholder="e.g. Thika Level 5 Hospital" autocomplete="off" required><button class="location-btn" id="locationSearchButton" type="submit">Search</button></div>
+</form>
+<p class="map-search-note">Search is sent to OpenStreetMap’s Nominatim service to find a place. Adjust the pin on the map for the exact spot.</p>
 <p id="mapPickerStatus" class="sub" aria-live="polite">Tap the map to place a pin, or drag the pin to adjust it.</p>
 <div id="locationMap" class="location-map"></div>
 <div class="map-picker-actions"><button class="location-btn" id="useCurrentMapLocation" type="button">Use my current location</button><button class="btn dark" id="saveMapLocation" type="button" disabled>Use this pin</button></div>
