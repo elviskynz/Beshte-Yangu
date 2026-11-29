@@ -28,6 +28,17 @@ section{padding:34px 0}
 h2{font-size:30px;font-weight:800;margin-bottom:6px}
 .sub{color:var(--mute);margin:0 0 18px}
 .tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:14px}
+.tabs:empty{display:none}
+.tabs:empty{margin:0}
+.service-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.service-card{display:flex;align-items:center;gap:12px;width:100%;min-height:112px;text-align:left;padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);box-shadow:0 6px 18px rgba(10,40,24,.04);transition:border-color .15s,transform .15s,box-shadow .15s}
+.service-card:hover{border-color:var(--green);transform:translateY(-2px);box-shadow:0 10px 24px rgba(10,40,24,.10)}
+.service-icon{display:grid;place-items:center;flex:0 0 52px;width:52px;height:52px;border-radius:12px;background:var(--gold);font-size:28px}
+.service-copy{display:flex;flex-direction:column;min-width:0}
+.service-copy b{font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:17px}
+.service-copy small{margin-top:4px;color:var(--mute);line-height:1.35}
+.service-arrow{margin-left:auto;font-size:30px;color:var(--green)}
+@media(max-width:760px){.service-grid{grid-template-columns:1fr}.service-card{min-height:92px}}
 .tab{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 16px;white-space:nowrap}
 .tab[aria-pressed="true"]{background:var(--green);color:#fff;border-color:var(--green)}
 :root[data-theme="dark"] .tab[aria-pressed="true"],:root:not([data-theme="light"]) .tab[aria-pressed="true"]{color:#06210f}

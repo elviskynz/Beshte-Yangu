@@ -1,8 +1,7 @@
 var ITEMS=[
-{id:"food",ic:"🍗",cat:"Food",name:"Thika Bites",note:"Chips, burgers and pilau",items:[["Chicken and chips",450],["Beef burger",380],["Pilau beef",300],["Chapati and beans",150]]},
-{id:"groc",ic:"🥬",cat:"Groceries",name:"Mama Mboga Fresh",note:"Fresh from Thika market",items:[["Tomatoes, 1 kg",120],["Onions, 1 kg",130],["Sukuma wiki bunch",30],["Milk, 500 ml",100],["Eggs, tray of 30",480]]},
-{id:"pharm",ic:"💊",cat:"Pharmacy",name:"Blue Cross Pharmacy",note:"Over-the-counter essentials",items:[["Paracetamol, 20 tablets",90],["Hand sanitizer",150],["Bandage roll",80],["Vitamin C, 30 tablets",250]]},
-{id:"par",ic:"📦",cat:"Parcels",name:"Send a parcel",note:"Rider collects from you",items:[["Small parcel (envelope)",150],["Medium parcel (box)",250],["Large parcel (bag)",400]]}
+{id:"send",ic:"📦",cat:"Send parcel",name:"Send a parcel",note:"Have a rider collect and deliver it safely",items:[]},
+{id:"receive",ic:"📥",cat:"Receive parcel",name:"Receive a parcel",note:"Collect a parcel and bring it to your door",items:[]},
+{id:"errand",ic:"🛵",cat:"Errands",name:"Run an errand",note:"Tell us what you need done",items:[]}
 ];
 var cart={},cat="all",order=null,orderChannel=null,riderLocationChannel=null,riderUser=null,riderProfile=null,riderChannel=null,customPickupMode=false;
 var locationWatch=null,customerLocation=null,locationSharing=false;
@@ -101,12 +100,12 @@ mapPickerTarget=null;
 selectedMapPoint=null;
 }
 
-function renderTabs(){var h='<button class="tab" aria-pressed="'+(cat==="all")+'" data-c="all">All</button>';
-ITEMS.forEach(function(v){h+='<button class="tab" aria-pressed="'+(cat===v.id)+'" data-c="'+v.id+'">'+v.ic+" "+v.cat+"</button>"});$("tabs").innerHTML=h}
-function renderVendors(){var h="";ITEMS.forEach(function(v){if(cat!=="all"&&cat!==v.id)return;
-h+='<div class="vendor"><div class="vh"><span class="ic">'+v.ic+'</span><div><b>'+v.name+'</b><small>'+v.note+'</small></div></div><div class="items">';
-v.items.forEach(function(it,i){h+='<div class="item"><div>'+it[0]+'<br><small>'+kes(it[1])+'</small></div><button class="add" data-k="'+v.id+":"+i+'" aria-label="Add '+esc(it[0])+'">+</button></div>'});
-h+="</div></div>"});$("vendors").innerHTML=h}
+function renderTabs(){$("tabs").innerHTML=""}
+function renderVendors(){var h='<div class="service-grid">';
+ITEMS.forEach(function(v){
+h+='<button class="service-card" type="button" data-service="'+v.id+'"><span class="service-icon">'+v.ic+'</span><span class="service-copy"><b>'+v.name+'</b><small>'+v.note+'</small></span><span class="service-arrow" aria-hidden="true">›</span></button>';
+});
+h+="</div>";$("vendors").innerHTML=h}
 function find(k){var p=k.split(":"),v=ITEMS.filter(function(x){return x.id===p[0]})[0];return{v:v,n:v.items[p[1]][0],p:v.items[p[1]][1]}}
 function count(){var c=0;for(var k in cart)c+=cart[k];$("cc").textContent=c;return c}
 function sub(){var s=0;for(var k in cart)s+=find(k).p*cart[k];return s}
@@ -183,6 +182,21 @@ window.open("https://wa.me/254735198313?text="+encodeURIComponent(text),"_blank"
 }
 
 function add(k){customPickupMode=false;cart[k]=(cart[k]||0)+1;count();toast("Added "+find(k).n)}
+function chooseService(id){
+var service=ITEMS.filter(function(v){return v.id===id})[0];
+if(!service)return;
+customPickupMode=true;
+cart={};
+count();
+openDrawer("check");
+var details=$("customPickupDetails");
+if(details){
+details.value=id==="send"?"I need to send a parcel."
+:id==="receive"?"I need to receive a parcel."
+: "I need help with an errand.";
+}
+sumUp();
+}
 function openDrawer(v){$("drawer").classList.add("on");$("shade").classList.add("on");view=v||"cart";drawer()}
 function closeDrawer(){$("drawer").classList.remove("on");$("shade").classList.remove("on")}
 var view="cart";
@@ -794,6 +808,7 @@ else if(stopGpsButton){stopGpsButton.disabled=true;stopRiderLocationShare(stopGp
 else if(whatsappButton)sendRiderWhatsAppUpdate(whatsappButton.dataset.orderWhatsapp,whatsappButton.dataset.orderId,whatsappButton.dataset.orderStatus);
 else if(t.id==="refreshOrders")loadRiderOrders();
 else if(t.id==="riderLogout")riderSignOut();
+else if(d.service)chooseService(d.service);
 else if(d.c){cat=d.c;renderTabs();renderVendors()}
 else if(d.k)add(d.k);
 else if(d.m){cart[d.m]--;if(cart[d.m]<1)delete cart[d.m];count();drawer()}
