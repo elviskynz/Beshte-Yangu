@@ -3,7 +3,7 @@ var ITEMS=[
 {id:"receive",ic:"📥",cat:"Receive parcel",name:"Receive a parcel",note:"Collect a parcel and bring it to your door",items:[]},
 {id:"errand",ic:"🛵",cat:"Errands",name:"Run an errand",note:"Tell us what you need done",items:[]}
 ];
-var cart={},cat="all",order=null,orderChannel=null,riderLocationChannel=null,riderUser=null,riderProfile=null,riderChannel=null,customPickupMode=false;
+var cart={},cat="all",order=null,orderChannel=null,riderLocationChannel=null,riderUser=null,riderProfile=null,riderChannel=null,customPickupMode=false,selectedService=null;
 var locationWatch=null,customerLocation=null,locationSharing=false;
 var riderLocationWatch=null,riderLocationOrderId=null,riderLocationGeneration=0,riderLocationData=null,riderLocationFreshnessTimer=null,riderLocationSavedOnce=false;
 var locationMap=null,locationMarker=null,mapPickerTarget=null,selectedMapPoint=null;
@@ -185,7 +185,8 @@ function add(k){customPickupMode=false;cart[k]=(cart[k]||0)+1;count();toast("Add
 function chooseService(id){
 var service=ITEMS.filter(function(v){return v.id===id})[0];
 if(!service)return;
-customPickupMode=true;
+selectedService=service;
+customPickupMode=false;
 cart={};
 count();
 openDrawer("check");
@@ -202,42 +203,45 @@ function closeDrawer(){$("drawer").classList.remove("on");$("shade").classList.r
 var view="cart";
 function drawer(){
 if(view==="cart"){$("dt").textContent="Your cart";var keys=Object.keys(cart);
-if(!keys.length){$("db").innerHTML='<p>Your cart is empty. Browse the listed items, or request a custom pickup for something not shown.</p><button class="btn dark" id="customPickupOnly">Request a custom pickup</button><button class="btn dark" id="goshop" style="width:100%;margin-top:8px">Browse shops</button>';return}
+if(!keys.length){$("db").innerHTML='<p>Your cart is empty. Choose a delivery or errand service to get started.</p><button class="btn dark" id="goshop" style="width:100%;margin-top:8px">Browse services</button>';return}
 var h="";keys.forEach(function(k){var f=find(k);h+='<div class="line"><div class="n">'+f.n+'<br><small>'+esc(f.v.name)+" · "+kes(f.p)+'</small></div><div class="q"><button data-m="'+k+'" aria-label="Remove one">−</button><b>'+cart[k]+'</b><button data-p="'+k+'" aria-label="Add one">+</button></div></div>'});
 h+='<div class="tot" style="margin-top:10px"><span>Subtotal</span><b>'+kes(sub())+'</b></div><p style="color:var(--mute);font-size:14px">Delivery fee is added at checkout.</p><div id="cartLocation">'+locationPanel()+'</div><button class="btn dark" id="tocheck" style="width:100%">Go to checkout</button><button class="x" id="clr" style="font-size:14px;margin-top:8px;text-decoration:underline">Clear cart</button>';
 $("db").innerHTML=h}
-else if(view==="check"){$("dt").textContent="Checkout";var h='<label for="cn">Your name</label><input id="cn" autocomplete="name"><label for="cp">Phone (M-Pesa number)</label><input id="cp" type="tel" autocomplete="tel" placeholder="07XX XXX XXX"><div class="custom-pickup-fields"><b>Pickup location</b><p>Choose the exact pickup point on the map. Standard delivery pricing uses the road distance from this pin to your destination.</p><label for="customPickupLocation">Pickup address or landmark</label><input id="customPickupLocation" placeholder="Area, business name, or landmark"><button class="location-btn map-choice" type="button" data-open-map="customPickupLocation">Choose pickup on map</button><label for="customPickupDetails">Need a custom pickup or errand?</label><textarea id="customPickupDetails" rows="2" placeholder="Describe what the rider should collect or do. Custom requests are quoted manually."></textarea></div><label for="cl">Destination address or landmark</label><textarea id="cl" rows="2" placeholder="Area and landmark, e.g. near Thika Level 5 Hospital"></textarea><button class="location-btn map-choice" type="button" data-open-map="cl">Choose destination on map</button><div id="cartLocation">'+locationPanel()+'</div><label for="cm">Payment</label><select id="cm"><option>M-Pesa on delivery</option><option>Cash on delivery</option><option>M-Pesa now (STK push)</option></select><div id="sum" style="margin-top:12px"></div><p class="sub" id="routeQuoteStatus" role="status" aria-live="polite"></p><p class="err" id="cerr" role="status"></p><button class="btn dark" id="place" style="width:100%">Place order</button>';
+else if(view==="check"){$("dt").textContent="Checkout";var h='<label for="cn">Your name</label><input id="cn" autocomplete="name"><label for="cp">Phone (M-Pesa number)</label><input id="cp" type="tel" autocomplete="tel" placeholder="07XX XXX XXX"><div class="custom-pickup-fields"><b>Pickup location</b><p>Choose the exact pickup point on the map. Delivery is calculated by road distance at KES 30 per kilometre.</p><label for="customPickupLocation">Pickup address or landmark</label><input id="customPickupLocation" placeholder="Area, business name, or landmark"><button class="location-btn map-choice" type="button" data-open-map="customPickupLocation">Choose pickup on map</button><label for="customPickupDetails">Parcel or errand details</label><textarea id="customPickupDetails" rows="2" placeholder="Describe the parcel or what you need done."></textarea></div><label for="cl">Destination address or landmark</label><textarea id="cl" rows="2" placeholder="Area and landmark, e.g. near Thika Level 5 Hospital"></textarea><button class="location-btn map-choice" type="button" data-open-map="cl">Choose destination on map</button><div id="cartLocation">'+locationPanel()+'</div><label for="cm">Payment</label><select id="cm"><option>M-Pesa on delivery</option><option>Cash on delivery</option><option>M-Pesa now (STK push)</option></select><div id="sum" style="margin-top:12px"></div><p class="sub" id="routeQuoteStatus" role="status" aria-live="polite"></p><p class="err" id="cerr" role="status"></p><button class="btn dark" id="place" style="width:100%">Place order</button>';
 $("db").innerHTML=h;sumUp()}
 else{$("dt").textContent="Order placed";var orderMessage=order.pay==="Quote required"?"The rider will confirm the pickup price with you before dispatch.":"Road distance "+order.distanceKm.toFixed(2)+" km · delivery "+kes(order.deliveryFee)+" · total "+kes(order.total)+" ("+order.pay+").";$("db").innerHTML='<p><b>Thank you, '+esc(order.name)+'!</b> Your order <b>#'+order.id+'</b> is confirmed.</p><p>'+orderMessage+' A rider will update your order status.</p>'+locationPanel()+'<button class="btn dark" id="orderWhatsApp" style="width:100%;margin-top:10px">Get updates on WhatsApp</button><button class="btn dark" id="seetrack" style="width:100%;margin-top:10px">Track my order</button>'}}
 function renderCheckoutSummary(){
-var custom=$("customPickupDetails").value.trim(),subtotalAmount=sub();
-if(custom){
-currentDeliveryQuote=null;
-$("routeQuoteStatus").textContent="Custom pickups and errands are quoted manually; the rider will confirm the price.";
-$("sum").innerHTML='<div class="tot"><span>Catalog subtotal</span><span>'+kes(subtotalAmount)+'</span></div><div class="tot g"><span>Final price</span><span>To be confirmed</span></div>';
-return;
-}
+var subtotalAmount=sub();
+var subtotalLine=Object.keys(cart).length?'<div class="tot"><span>Subtotal</span><span>'+kes(subtotalAmount)+'</span></div>':"";
 var pickup=locationPinFromText($("customPickupLocation").value),destination=locationPinFromText($("cl").value);
 var matchingQuote=currentDeliveryQuote&&pickup&&destination&&currentDeliveryQuote.pickup.latitude===pickup.latitude&&currentDeliveryQuote.pickup.longitude===pickup.longitude&&currentDeliveryQuote.destination.latitude===destination.latitude&&currentDeliveryQuote.destination.longitude===destination.longitude;
 if(matchingQuote){
 $("routeQuoteStatus").textContent="Road distance: "+currentDeliveryQuote.distanceKm.toFixed(2)+" km · KES 30/km (one way).";
-$("sum").innerHTML='<div class="tot"><span>Subtotal</span><span>'+kes(subtotalAmount)+'</span></div><div class="tot"><span>Delivery ('+currentDeliveryQuote.distanceKm.toFixed(2)+' km)</span><span>'+kes(currentDeliveryQuote.deliveryFee)+'</span></div><div class="tot g"><span>Total</span><span>'+kes(subtotalAmount+currentDeliveryQuote.deliveryFee)+'</span></div>';
+$("sum").innerHTML=subtotalLine+'<div class="tot"><span>Delivery ('+currentDeliveryQuote.distanceKm.toFixed(2)+' km)</span><span>'+kes(currentDeliveryQuote.deliveryFee)+'</span></div><div class="tot g"><span>Total</span><span>'+kes(subtotalAmount+currentDeliveryQuote.deliveryFee)+'</span></div>';
 return;
 }
 currentDeliveryQuote=null;
 if(!pickup||!destination){
 $("routeQuoteStatus").textContent="Choose both pickup and destination pins to calculate the road distance.";
-$("sum").innerHTML='<div class="tot"><span>Subtotal</span><span>'+kes(subtotalAmount)+'</span></div><div class="tot"><span>Delivery</span><span>Choose both pins</span></div>';
+$("sum").innerHTML=subtotalLine+'<div class="tot"><span>Delivery</span><span>Choose both pins</span></div>';
 }else{
 $("routeQuoteStatus").textContent="Calculating road distance…";
-$("sum").innerHTML='<div class="tot"><span>Subtotal</span><span>'+kes(subtotalAmount)+'</span></div><div class="tot"><span>Delivery</span><span>Calculating…</span></div><div class="tot g"><span>Total</span><span>Calculating…</span></div>';
+$("sum").innerHTML=subtotalLine+'<div class="tot"><span>Delivery</span><span>Calculating…</span></div><div class="tot g"><span>Total</span><span>Calculating…</span></div>';
 }
+}
+async function deliveryErrorMessage(error,fallback){
+var response=error&&error.context;
+if(response&&typeof response.clone==="function"){
+try{
+var body=await response.clone().json();
+if(body&&typeof body.error==="string"&&body.error)return body.error;
+}catch(parseError){}
+}
+return error&&typeof error.message==="string"&&error.message?error.message:fallback;
 }
 function sumUp(){
 renderCheckoutSummary();
 if(deliveryQuoteTimer)clearTimeout(deliveryQuoteTimer);
-var custom=$("customPickupDetails").value.trim();
-if(custom){deliveryQuoteGeneration++;return}
 var pickup=locationPinFromText($("customPickupLocation").value),destination=locationPinFromText($("cl").value);
 if(!pickup||!destination){deliveryQuoteGeneration++;return}
 if(currentDeliveryQuote&&currentDeliveryQuote.pickup.latitude===pickup.latitude&&currentDeliveryQuote.pickup.longitude===pickup.longitude&&currentDeliveryQuote.destination.latitude===destination.latitude&&currentDeliveryQuote.destination.longitude===destination.longitude){deliveryQuoteGeneration++;return}
@@ -256,8 +260,8 @@ renderCheckoutSummary();
 if(generation!==deliveryQuoteGeneration)return;
 console.error("Could not calculate delivery distance:",error);
 currentDeliveryQuote=null;
-$("routeQuoteStatus").textContent="Could not calculate the route. Check the pins and connection, then try again.";
-$("sum").innerHTML='<div class="tot"><span>Subtotal</span><span>'+kes(sub())+'</span></div><div class="tot"><span>Delivery</span><span>Unavailable</span></div>';
+$("routeQuoteStatus").textContent=await deliveryErrorMessage(error,"Could not calculate the road route. Check the pins and connection, then try again.");
+$("sum").innerHTML=(Object.keys(cart).length?'<div class="tot"><span>Subtotal</span><span>'+kes(sub())+'</span></div>':"")+'<div class="tot"><span>Delivery</span><span>Unavailable</span></div>';
 }
 },450);
 }
@@ -443,26 +447,26 @@ return signInResult.data.user;
 async function place(){
 var name=$("cn").value.trim(),phone=$("cp").value.replace(/\s/g,""),destinationText=$("cl").value.trim();
 var customDetails=$("customPickupDetails").value.trim(),pickupText=$("customPickupLocation").value.trim(),cartKeys=Object.keys(cart);
-var manualQuote=Boolean(customDetails),pickup=locationPinFromText(pickupText),destination=locationPinFromText(destinationText);
+var pickup=locationPinFromText(pickupText),destination=locationPinFromText(destinationText);
 if(name.length<2)return $("cerr").textContent="Enter your name.";
 if(!/^(0|\+?254)[17]\d{8}$/.test(phone))return $("cerr").textContent="Enter a valid Kenyan phone number, like 0712345678.";
 if(destinationText.length<4)return $("cerr").textContent="Add a destination address or landmark.";
 if(pickupText.length<3)return $("cerr").textContent="Add a pickup address or landmark.";
-if(manualQuote&&customDetails.length<5)return $("cerr").textContent="Describe the custom pickup or errand in a little more detail.";
-if(!cartKeys.length&&!manualQuote)return $("cerr").textContent="Add items to your cart or describe a custom pickup.";
-if(!manualQuote&&(!pickup||!destination))return $("cerr").textContent="Choose both pickup and destination pins to calculate the delivery fee.";
-var quoteMatches=!manualQuote&&currentDeliveryQuote&&pickup&&destination&&currentDeliveryQuote.pickup.latitude===pickup.latitude&&currentDeliveryQuote.pickup.longitude===pickup.longitude&&currentDeliveryQuote.destination.latitude===destination.latitude&&currentDeliveryQuote.destination.longitude===destination.longitude;
-if(!manualQuote&&!quoteMatches)return $("cerr").textContent="Wait for the road-distance quote to finish, then try again.";
+if(customDetails.length<5)return $("cerr").textContent="Describe the parcel or errand in a little more detail.";
+if(!cartKeys.length&&!selectedService&&!customPickupMode)return $("cerr").textContent="Choose a delivery or errand service first.";
+if(!pickup||!destination)return $("cerr").textContent="Choose both pickup and destination pins to calculate the delivery fee.";
+var quoteMatches=currentDeliveryQuote&&pickup&&destination&&currentDeliveryQuote.pickup.latitude===pickup.latitude&&currentDeliveryQuote.pickup.longitude===pickup.longitude&&currentDeliveryQuote.destination.latitude===destination.latitude&&currentDeliveryQuote.destination.longitude===destination.longitude;
+if(!quoteMatches)return $("cerr").textContent="Wait for the road-distance quote to finish, then try again.";
 var button=$("place");button.disabled=true;button.textContent="Placing order…";$("cerr").textContent="";
 try{
 await customerUser();
 var itemRows=cartKeys.map(function(key){var item=find(key);return{name:item.n,shop:item.v.name,quantity:cart[key],unit_price:item.p}});
 var subtotalAmount=sub(),shops=cartShops(),shopName=shops.join(", ");
-var serviceType=manualQuote?(cartKeys.length?"Shop order + custom pickup":"Custom pickup"):"shop_order";
-var pickupAddress=manualQuote?(shopName?"Catalog pickup: "+shopName+"; custom pickup: "+pickupText:pickupText):(shopName?shopName+"; "+pickupText:pickupText);
+var serviceType=selectedService?selectedService.cat:"shop_order";
+var pickupAddress=shopName?shopName+"; "+pickupText:pickupText;
 var result=await supabaseClient.functions.invoke("delivery-pricing",{body:{
 action:"create-order",
-manual_quote:manualQuote,
+manual_quote:false,
 pickup:pickup,
 destination:destination,
 order:{
@@ -471,11 +475,11 @@ phone:phone,
 service_type:serviceType,
 pickup_address:pickupAddress,
 destination:destinationText,
-details:manualQuote?customDetails:"Shop order",
+details:customDetails,
 preferred_time:"As soon as possible",
 items:itemRows,
 subtotal:subtotalAmount,
-payment_method:manualQuote?"Quote required":$("cm").value
+payment_method:$("cm").value
 }
 }});
 if(result.error)throw result.error;
@@ -483,11 +487,11 @@ var created=result.data&&result.data.order;
 if(!created)throw new Error("The order service did not return an order.");
 order={id:created.id,status:created.status,rider_id:created.rider_id,delivered_at:created.delivered_at,name:name,phone:phone,total:Number(created.total||0),deliveryFee:Number(created.delivery_fee||0),distanceKm:created.distance_km===null?null:Number(created.distance_km),pay:created.payment_method,shop:shopName,location:customerLocation};
 try{localStorage.setItem("by_last_order",JSON.stringify({id:order.id,total:order.total}))}catch(error){}
-cart={};customPickupMode=false;count();view="done";drawer();startTrack();
+cart={};customPickupMode=false;selectedService=null;count();view="done";drawer();startTrack();
 if(customerLocation)await saveCustomerLocation();
 }catch(error){
 console.error("Could not place order:",error);
-$("cerr").textContent="Could not place the order. Check your connection and route-pricing setup, then try again.";
+$("cerr").textContent=await deliveryErrorMessage(error,"Could not place the order. Check your connection and route-pricing setup, then try again.");
 button.disabled=false;button.textContent="Place order";
 }
 }
@@ -815,7 +819,7 @@ else if(d.k)add(d.k);
 else if(d.m){cart[d.m]--;if(cart[d.m]<1)delete cart[d.m];count();drawer()}
 else if(d.p){cart[d.p]++;count();drawer()}
 else if(t.id==="clr"){cart={};customPickupMode=false;count();drawer()}
-else if(t.id==="customPickupOnly"){customPickupMode=true;view="check";drawer()}
+else if(t.id==="customPickupOnly")chooseService("errand");
 else if(t.id==="tocheck"){view="check";drawer()}
 else if(t.id==="place")place();
 else if(t.id==="shareLocation")startLocationShare();
