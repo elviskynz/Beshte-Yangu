@@ -603,6 +603,50 @@ if(result.error){console.error("Could not load rider location:",result.error);$(
 renderRiderLocation(result.data);
 });
 }
+async function restoreLastOrder(){
+var savedOrder;
+try{
+savedOrder=JSON.parse(localStorage.getItem("by_last_order")||"null");
+}catch(error){
+console.error("Could not read the saved order reference:",error);
+return;
+}
+if(!savedOrder||typeof savedOrder.id!=="string"||!savedOrder.id)return;
+$("tsub").textContent="Restoring your last order…";
+try{
+await customerUser();
+var result=await supabaseClient.from("delivery_orders")
+.select("id,customer_name,phone,total,delivery_fee,distance_km,payment_method,status,rider_id,delivered_at")
+.eq("id",savedOrder.id)
+.maybeSingle();
+if(result.error)throw result.error;
+if(!result.data){
+$("tsub").textContent="Your last order is unavailable for this account.";
+return;
+}
+var row=result.data;
+order={
+id:row.id,
+status:row.status,
+rider_id:row.rider_id,
+delivered_at:row.delivered_at,
+name:row.customer_name,
+phone:row.phone,
+total:Number(row.total||0),
+deliveryFee:Number(row.delivery_fee||0),
+distanceKm:row.distance_km===null||row.distance_km===undefined?null:Number(row.distance_km),
+pay:row.payment_method,
+shop:"",
+location:null
+};
+view="done";
+startTrack();
+$("track").scrollIntoView({behavior:"smooth"});
+}catch(error){
+console.error("Could not restore the last order:",error);
+$("tsub").textContent="Could not reload your last order. Check your connection and try again.";
+}
+}
 function statusName(status){
 var stage=ORDER_STAGES.filter(function(item){return item[0]===status})[0];
 return stage?stage[1]:status;
@@ -874,6 +918,7 @@ $("requestForm").addEventListener("submit",sendCustomRequest);
 renderTabs();renderVendors();
 }
 if($("locationSearchForm"))$("locationSearchForm").addEventListener("submit",searchMapLocation);
+restoreLastOrder();
 if($("customerAuthForm")){
 $("customerAuthForm").addEventListener("submit",submitCustomerAuth);
 if(supabaseClient)supabaseClient.auth.onAuthStateChange(function(event,session){updateCustomerAccountUI(session&&session.user)});
