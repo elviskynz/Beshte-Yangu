@@ -785,6 +785,7 @@ openWhatsApp(phone,message);
 document.addEventListener("click",function(e){var t=e.target,d=t.dataset||{};
 var accountOpenButton=t.closest&&t.closest("#accountOpen");
 var installButton=t.closest&&t.closest("#installApp");
+var serviceButton=t.closest&&t.closest("[data-service]");
 var mapPickerButton=t.closest&&t.closest("[data-open-map]");
 var claimButton=t.closest&&t.closest("[data-claim-order]");
 var advanceButton=t.closest&&t.closest("[data-advance-order]");
@@ -808,7 +809,7 @@ else if(stopGpsButton){stopGpsButton.disabled=true;stopRiderLocationShare(stopGp
 else if(whatsappButton)sendRiderWhatsAppUpdate(whatsappButton.dataset.orderWhatsapp,whatsappButton.dataset.orderId,whatsappButton.dataset.orderStatus);
 else if(t.id==="refreshOrders")loadRiderOrders();
 else if(t.id==="riderLogout")riderSignOut();
-else if(d.service)chooseService(d.service);
+else if(serviceButton)chooseService(serviceButton.dataset.service);
 else if(d.c){cat=d.c;renderTabs();renderVendors()}
 else if(d.k)add(d.k);
 else if(d.m){cart[d.m]--;if(cart[d.m]<1)delete cart[d.m];count();drawer()}
