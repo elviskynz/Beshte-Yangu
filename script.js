@@ -495,6 +495,8 @@ if(!cartKeys.length&&!selectedService&&!customPickupMode)return $("cerr").textCo
 if(!pickup||!destination)return $("cerr").textContent="Choose both pickup and destination pins to calculate the delivery fee.";
 var quoteMatches=currentDeliveryQuote&&pickup&&destination&&currentDeliveryQuote.pickup.latitude===pickup.latitude&&currentDeliveryQuote.pickup.longitude===pickup.longitude&&currentDeliveryQuote.destination.latitude===destination.latitude&&currentDeliveryQuote.destination.longitude===destination.longitude;
 if(!quoteMatches)return $("cerr").textContent="Wait for the road-distance quote to finish, then try again.";
+var whatsAppWindow=window.open("about:blank","_blank");
+if(!whatsAppWindow)return $("cerr").textContent="Allow pop-ups to continue to WhatsApp.";
 var button=$("place");button.disabled=true;button.textContent="Placing order…";$("cerr").textContent="";
 try{
 await customerUser();
@@ -525,10 +527,27 @@ var created=result.data&&result.data.order;
 if(!created)throw new Error("The order service did not return an order.");
 order={id:created.id,status:created.status,rider_id:created.rider_id,delivered_at:created.delivered_at,name:name,phone:phone,total:Number(created.total||0),deliveryFee:Number(created.delivery_fee||0),distanceKm:created.distance_km===null?null:Number(created.distance_km),pay:created.payment_method,shop:shopName,location:customerLocation};
 try{localStorage.setItem("by_last_order",JSON.stringify({id:order.id,total:order.total}))}catch(error){}
+var orderText=[
+"Hello, a new delivery order has been placed. Please arrange a rider.",
+"Order: #"+order.id,
+"Name: "+name,
+"Phone: "+phone,
+"Service: "+serviceType,
+"Pickup: "+pickupAddress,
+"Destination: "+destinationText,
+"Details: "+customDetails,
+"Items: "+(itemRows.length?itemRows.map(function(item){return item.quantity+" x "+item.name+" ("+item.shop+")"}).join("; "):"N/A"),
+"Subtotal: "+kes(subtotalAmount),
+"Delivery: "+kes(order.deliveryFee),
+"Total: "+kes(order.total),
+"Payment: "+order.pay
+].join("\n");
 cart={};customPickupMode=false;selectedService=null;count();view="done";drawer();startTrack();
+try{whatsAppWindow.location.href=whatsAppUrl("0735198313",orderText)}catch(whatsAppError){console.error("Could not open WhatsApp for the new order:",whatsAppError);toast("Order placed, but WhatsApp could not be opened. Use the WhatsApp button below.")}
 if(customerLocation)await saveCustomerLocation();
 }catch(error){
 console.error("Could not place order:",error);
+whatsAppWindow.close();
 $("cerr").textContent=await deliveryErrorMessage(error,"Could not place the order. Check your connection and route-pricing setup, then try again.");
 button.disabled=false;button.textContent="Place order";
 }
