@@ -792,6 +792,8 @@ riderLocationResult.data.forEach(function(location){riderLocations[location.orde
 if(!result.data.length){list.innerHTML="<p>No delivery requests yet.</p>";return}
 var html="";
 result.data.forEach(function(row){
+var createdAt=row.created_at?new Date(row.created_at):null;
+var placedAt=createdAt&&!isNaN(createdAt.getTime())?createdAt.toLocaleString():"Time unavailable";
 var isAssigned=row.rider_id===riderUser.id;
 var location=locations[row.id];
 var riderLocation=riderLocations[row.id];
@@ -828,12 +830,13 @@ var priceSummary=row.payment_method==="Quote required"
 var cancellationSummary=row.status==="cancelled"
 ?'<p><b>Cancelled at:</b> '+esc(row.cancelled_at?new Date(row.cancelled_at).toLocaleString():"Not recorded")+'<br><b>Cancelled during:</b> '+esc(statusName(row.cancellation_stage||"unknown"))+'<br><b>Cancellation fee due:</b> '+kes(Number(row.cancellation_fee||0))+(["picked_up","on_the_way"].indexOf(row.cancellation_stage)>=0?'<br>Contact the customer to arrange the item return.':"")+'</p>'
 :"";
-html+='<article class="dashboard-order"><div class="dashboard-heading"><b>Order #'+esc(row.id)+'</b><span class="order-status">'+esc(statusName(row.status))+'</span></div>'+
+html+='<article class="dashboard-order"><div class="dashboard-heading"><div><b>Order #'+esc(row.id)+'</b><small class="order-created">Placed: '+esc(placedAt)+'</small></div><span class="order-status">'+esc(statusName(row.status))+'</span></div>'+
+'<details class="dashboard-order-details"><summary>View order details and actions</summary>'+
 '<p><b>Customer:</b> '+esc(row.customer_name||"Customer")+' · <a href="tel:'+encodeURIComponent(row.phone||"")+'">'+esc(row.phone||"No phone supplied")+'</a></p>'+
 '<p><b>Service:</b> '+esc(row.service_type||"Delivery")+'<br><b>Pickup:</b> '+esc(row.pickup_address||"Not supplied")+(pickupMap?' · '+pickupMap:"")+'<br><b>Destination:</b> '+esc(row.destination||"Not supplied")+(destinationMap?' · '+destinationMap:"")+'</p>'+
 '<p><b>Items/details:</b><br>'+orderItemsText(row.items)+(row.details?'<br>'+esc(row.details):"")+'</p>'+
 '<p><b>Preferred time:</b> '+esc(row.preferred_time||"Not specified")+'<br>'+priceSummary+(row.delivered_at?'<br><b>Completed:</b> '+esc(new Date(row.delivered_at).toLocaleString()):"")+'</p>'+
-cancellationSummary+locationHtml+riderLocationHtml+'<div class="dashboard-actions">'+action+gpsButton+whatsapp+'</div></article>';
+cancellationSummary+locationHtml+riderLocationHtml+'<div class="dashboard-actions">'+action+gpsButton+whatsapp+'</div></details></article>';
 });
 list.innerHTML=html;
 }catch(error){
