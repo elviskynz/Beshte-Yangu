@@ -114,10 +114,6 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
 .dashboard-order{margin:12px 0}
 .dashboard-order p{margin:8px 0}
 .dashboard-order a{color:var(--green)}
-.order-created{display:block;color:var(--mute);font-size:13px;margin-top:3px}
-.dashboard-order-details{margin-top:10px}
-.dashboard-order-details summary{cursor:pointer;color:var(--green);font-weight:700}
-.dashboard-order-details[open] summary{margin-bottom:8px}
 .order-status{display:inline-block;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:13px}
 .dashboard-actions{justify-content:flex-start;flex-wrap:wrap;margin-top:12px}
 [hidden]{display:none!important}

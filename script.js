@@ -7,11 +7,11 @@ var cart={},cat="all",order=null,orderChannel=null,riderLocationChannel=null,rid
 var locationWatch=null,customerLocation=null,locationSharing=false;
 var riderLocationWatch=null,riderLocationOrderId=null,riderLocationGeneration=0,riderLocationData=null,riderLocationFreshnessTimer=null,riderLocationSavedOnce=false;
 var locationMap=null,locationMarker=null,mapPickerTarget=null,selectedMapPoint=null,lastLocationSearchAt=0,locationSearchGeneration=0;
-var customerAuthMode="signin",customerPasswordRecoveryActive=false,riderPasswordRecoveryActive=false,pendingPwaInstall=null,currentDeliveryQuote=null,deliveryQuoteTimer=null,deliveryQuoteGeneration=0;
+var customerAuthMode="signin",pendingPwaInstall=null,currentDeliveryQuote=null,deliveryQuoteTimer=null,deliveryQuoteGeneration=0;
 var SUPABASE_URL="https://bsidtqkdotitywdppyny.supabase.co";
 var SUPABASE_PUBLISHABLE_KEY="sb_publishable_A1nPFqaa8ecHJ90K6mIObQ_LDzP92mU";
-var supabaseClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{detectSessionInUrl:Boolean(document.getElementById("customerAuthForm"))}}):null;
-var riderClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:"beshte-rider-auth",detectSessionInUrl:Boolean(document.getElementById("riderLoginForm"))}}):null;
+var supabaseClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY):null;
+var riderClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:"beshte-rider-auth"}}):null;
 var locationWriteWarning=false;
 function $(i){return document.getElementById(i)}
 function kes(n){return "KES "+n.toLocaleString("en-KE")}
@@ -324,38 +324,20 @@ $("accountDescription").textContent=mode==="signup"?"Create an account to keep y
 $("customerAuthSubmit").textContent=mode==="signup"?"Create account":"Sign in";
 $("customerPassword").autocomplete=mode==="signup"?"new-password":"current-password";
 $("toggleCustomerAuth").textContent=mode==="signup"?"Already have an account? Sign in":"Create an account";
-$("forgotCustomerPassword").hidden=mode!=="signin";
 $("customerAuthError").textContent="";
 }
 function updateCustomerAccountUI(user){
 var accountButton=$("accountOpen");
 if(!accountButton)return;
-if(customerPasswordRecoveryActive)return;
 var signedIn=Boolean(user&&!user.is_anonymous);
 accountButton.textContent=signedIn?"Account":"Sign in";
 $("customerAuthForm").hidden=signedIn;
 $("customerAccountActions").hidden=!signedIn;
 $("customerAccountEmail").textContent=signedIn?user.email:"";
 }
-function passwordRecoveryRedirectUrl(){
-var url=new URL(location.href);
-url.search="";
-url.hash="";
-return url.toString();
-}
-function showCustomerPasswordRecovery(){
-customerPasswordRecoveryActive=true;
-$("accountTitle").textContent="Reset your password";
-$("accountDescription").textContent="Choose a new password for your account.";
-$("customerAuthForm").hidden=true;
-$("customerAccountActions").hidden=true;
-$("customerPasswordRecoveryForm").hidden=false;
-if(!$("accountDialog").open)$("accountDialog").showModal();
-}
 function openCustomerAccount(){
 var dialog=$("accountDialog");
 if(!dialog)return;
-if(customerPasswordRecoveryActive){showCustomerPasswordRecovery();return}
 setCustomerAuthMode("signin");
 if(supabaseClient){
 supabaseClient.auth.getSession().then(function(result){
@@ -364,56 +346,6 @@ else updateCustomerAccountUI(result.data.session&&result.data.session.user);
 });
 }else updateCustomerAccountUI(null);
 dialog.showModal();
-}
-async function requestCustomerPasswordReset(){
-var emailInput=$("customerEmail"),errorNode=$("customerAuthError"),button=$("forgotCustomerPassword");
-errorNode.textContent="";
-if(!emailInput.reportValidity())return;
-if(!supabaseClient){errorNode.textContent="The account service did not load. Check your connection and try again.";return}
-button.disabled=true;button.textContent="Sending reset link…";
-try{
-var result=await supabaseClient.auth.resetPasswordForEmail(emailInput.value.trim(),{redirectTo:passwordRecoveryRedirectUrl()});
-if(result.error)throw result.error;
-errorNode.textContent="If an account exists for this email, a password reset link will be sent.";
-}catch(error){
-console.error("Could not request customer password reset:",error);
-errorNode.textContent=error.message||"Could not request a password reset. Please try again.";
-}finally{
-button.disabled=false;button.textContent="Forgot password?";
-}
-}
-async function submitCustomerPasswordRecovery(e){
-e.preventDefault();
-var errorNode=$("customerPasswordRecoveryError"),button=$("customerPasswordRecoverySubmit");
-var password=$("customerNewPassword").value,confirmation=$("customerConfirmPassword").value;
-errorNode.textContent="";
-if(password!==confirmation){errorNode.textContent="The passwords do not match.";return}
-if(!supabaseClient){errorNode.textContent="The account service did not load. Check your connection and try again.";return}
-button.disabled=true;button.textContent="Updating password…";
-try{
-var result=await supabaseClient.auth.updateUser({password:password});
-if(result.error)throw result.error;
-var signOut=await supabaseClient.auth.signOut();
-if(signOut.error){
-console.error("Customer password was updated, but sign-out failed:",signOut.error);
-errorNode.textContent="Your password was updated, but the recovery session could not be closed. Reload the page before signing in again.";
-customerPasswordRecoveryActive=false;
-return;
-}
-customerPasswordRecoveryActive=false;
-updateCustomerAccountUI(null);
-$("customerPasswordRecoveryForm").reset();
-$("customerPasswordRecoveryForm").hidden=true;
-$("customerAuthForm").hidden=false;
-setCustomerAuthMode("signin");
-$("customerAuthError").textContent="Password updated. Sign in with your new password.";
-$("customerPassword").value="";
-}catch(error){
-console.error("Could not update customer password:",error);
-errorNode.textContent=error.message||"Could not update the password. Open the reset link again or request a new one.";
-}finally{
-button.disabled=false;button.textContent="Update password";
-}
 }
 async function submitCustomerAuth(e){
 e.preventDefault();
@@ -860,8 +792,6 @@ riderLocationResult.data.forEach(function(location){riderLocations[location.orde
 if(!result.data.length){list.innerHTML="<p>No delivery requests yet.</p>";return}
 var html="";
 result.data.forEach(function(row){
-var createdAt=row.created_at?new Date(row.created_at):null;
-var placedAt=createdAt&&!isNaN(createdAt.getTime())?createdAt.toLocaleString():"Time unavailable";
 var isAssigned=row.rider_id===riderUser.id;
 var location=locations[row.id];
 var riderLocation=riderLocations[row.id];
@@ -898,72 +828,18 @@ var priceSummary=row.payment_method==="Quote required"
 var cancellationSummary=row.status==="cancelled"
 ?'<p><b>Cancelled at:</b> '+esc(row.cancelled_at?new Date(row.cancelled_at).toLocaleString():"Not recorded")+'<br><b>Cancelled during:</b> '+esc(statusName(row.cancellation_stage||"unknown"))+'<br><b>Cancellation fee due:</b> '+kes(Number(row.cancellation_fee||0))+(["picked_up","on_the_way"].indexOf(row.cancellation_stage)>=0?'<br>Contact the customer to arrange the item return.':"")+'</p>'
 :"";
-html+='<article class="dashboard-order"><div class="dashboard-heading"><div><b>Order #'+esc(row.id)+'</b><small class="order-created">Placed: '+esc(placedAt)+'</small></div><span class="order-status">'+esc(statusName(row.status))+'</span></div>'+
-'<details class="dashboard-order-details"><summary>View order details and actions</summary>'+
+html+='<article class="dashboard-order"><div class="dashboard-heading"><b>Order #'+esc(row.id)+'</b><span class="order-status">'+esc(statusName(row.status))+'</span></div>'+
 '<p><b>Customer:</b> '+esc(row.customer_name||"Customer")+' · <a href="tel:'+encodeURIComponent(row.phone||"")+'">'+esc(row.phone||"No phone supplied")+'</a></p>'+
 '<p><b>Service:</b> '+esc(row.service_type||"Delivery")+'<br><b>Pickup:</b> '+esc(row.pickup_address||"Not supplied")+(pickupMap?' · '+pickupMap:"")+'<br><b>Destination:</b> '+esc(row.destination||"Not supplied")+(destinationMap?' · '+destinationMap:"")+'</p>'+
 '<p><b>Items/details:</b><br>'+orderItemsText(row.items)+(row.details?'<br>'+esc(row.details):"")+'</p>'+
 '<p><b>Preferred time:</b> '+esc(row.preferred_time||"Not specified")+'<br>'+priceSummary+(row.delivered_at?'<br><b>Completed:</b> '+esc(new Date(row.delivered_at).toLocaleString()):"")+'</p>'+
-cancellationSummary+locationHtml+riderLocationHtml+'<div class="dashboard-actions">'+action+gpsButton+whatsapp+'</div></details></article>';
+cancellationSummary+locationHtml+riderLocationHtml+'<div class="dashboard-actions">'+action+gpsButton+whatsapp+'</div></article>';
 });
 list.innerHTML=html;
 }catch(error){
 console.error("Could not load rider orders:",error);
 if(!previousOrders)list.innerHTML="";
 errorNode.textContent="Could not load orders: "+(error&&error.message?error.message:"Check your rider access and Supabase setup.");
-}
-}
-function showRiderPasswordRecovery(){
-riderPasswordRecoveryActive=true;
-$("riderLoginForm").hidden=true;
-$("riderWorkspace").hidden=true;
-$("riderPasswordRecoveryForm").hidden=false;
-}
-async function requestRiderPasswordReset(){
-var emailInput=$("riderEmail"),errorNode=$("riderLoginError"),button=$("riderForgotPassword");
-errorNode.textContent="";
-if(!emailInput.reportValidity())return;
-if(!riderClient){errorNode.textContent="The account service did not load. Check your connection and try again.";return}
-button.disabled=true;button.textContent="Sending reset link…";
-try{
-var result=await riderClient.auth.resetPasswordForEmail(emailInput.value.trim(),{redirectTo:passwordRecoveryRedirectUrl()});
-if(result.error)throw result.error;
-errorNode.textContent="If an account exists for this email, a password reset link will be sent.";
-}catch(error){
-console.error("Could not request rider password reset:",error);
-errorNode.textContent=error.message||"Could not request a password reset. Please try again.";
-}finally{
-button.disabled=false;button.textContent="Forgot password?";
-}
-}
-async function submitRiderPasswordRecovery(e){
-e.preventDefault();
-var errorNode=$("riderPasswordRecoveryError"),button=$("riderPasswordRecoverySubmit");
-var password=$("riderNewPassword").value,confirmation=$("riderConfirmPassword").value;
-errorNode.textContent="";
-if(password!==confirmation){errorNode.textContent="The passwords do not match.";return}
-if(!riderClient){errorNode.textContent="The account service did not load. Check your connection and try again.";return}
-button.disabled=true;button.textContent="Updating password…";
-try{
-var result=await riderClient.auth.updateUser({password:password});
-if(result.error)throw result.error;
-var signOut=await riderClient.auth.signOut();
-if(signOut.error){
-console.error("Rider password was updated, but sign-out failed:",signOut.error);
-errorNode.textContent="Your password was updated, but the recovery session could not be closed. Reload the page before signing in again.";
-riderPasswordRecoveryActive=false;
-return;
-}
-riderPasswordRecoveryActive=false;
-$("riderPasswordRecoveryForm").reset();
-$("riderPasswordRecoveryForm").hidden=true;
-$("riderLoginForm").hidden=false;
-$("riderLoginError").textContent="Password updated. Sign in with your new password.";
-}catch(error){
-console.error("Could not update rider password:",error);
-errorNode.textContent=error.message||"Could not update the password. Open the reset link again or request a new one.";
-}finally{
-button.disabled=false;button.textContent="Update password";
 }
 }
 async function riderSignIn(e){
@@ -1166,19 +1042,9 @@ if($("locationSearchForm"))$("locationSearchForm").addEventListener("submit",sea
 restoreLastOrder();
 if($("customerAuthForm")){
 $("customerAuthForm").addEventListener("submit",submitCustomerAuth);
-if($("forgotCustomerPassword"))$("forgotCustomerPassword").addEventListener("click",requestCustomerPasswordReset);
-if($("customerPasswordRecoveryForm"))$("customerPasswordRecoveryForm").addEventListener("submit",submitCustomerPasswordRecovery);
-if(supabaseClient)supabaseClient.auth.onAuthStateChange(function(event,session){
-if(event==="PASSWORD_RECOVERY"){showCustomerPasswordRecovery();return}
-if(!customerPasswordRecoveryActive)updateCustomerAccountUI(session&&session.user);
-});
+if(supabaseClient)supabaseClient.auth.onAuthStateChange(function(event,session){updateCustomerAccountUI(session&&session.user)});
 }
-if($("riderLoginForm")){
-$("riderLoginForm").addEventListener("submit",riderSignIn);
-if($("riderForgotPassword"))$("riderForgotPassword").addEventListener("click",requestRiderPasswordReset);
-if($("riderPasswordRecoveryForm"))$("riderPasswordRecoveryForm").addEventListener("submit",submitRiderPasswordRecovery);
-if(riderClient)riderClient.auth.onAuthStateChange(function(event){if(event==="PASSWORD_RECOVERY")showRiderPasswordRecovery()});
-}
+if($("riderLoginForm"))$("riderLoginForm").addEventListener("submit",riderSignIn);
 window.addEventListener("beforeinstallprompt",function(event){
 event.preventDefault();pendingPwaInstall=event;
 var installButton=$("installApp");if(installButton)installButton.hidden=false;
