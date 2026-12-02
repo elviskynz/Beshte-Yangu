@@ -119,6 +119,13 @@
 <p class="err" id="customerAuthError" role="status" aria-live="polite"></p>
 <button class="btn dark" id="customerAuthSubmit" type="submit">Sign in</button>
 <button class="account-switch" id="toggleCustomerAuth" type="button">Create an account</button>
+<button class="account-switch" id="forgotCustomerPassword" type="button">Forgot password?</button>
+</form>
+<form id="customerPasswordRecoveryForm" hidden>
+<label for="customerNewPassword">New password</label><input id="customerNewPassword" type="password" autocomplete="new-password" minlength="6" required>
+<label for="customerConfirmPassword">Confirm new password</label><input id="customerConfirmPassword" type="password" autocomplete="new-password" minlength="6" required>
+<p class="err" id="customerPasswordRecoveryError" role="status" aria-live="polite"></p>
+<button class="btn dark" id="customerPasswordRecoverySubmit" type="submit">Update password</button>
 </form>
 <div id="customerAccountActions" hidden>
 <p id="customerAccountEmail"></p>

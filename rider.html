@@ -25,6 +25,14 @@
 <label for="riderPassword">Password</label><input id="riderPassword" type="password" autocomplete="current-password" required>
 <p class="err" id="riderLoginError" role="status"></p>
 <button class="btn dark" id="riderLogin" type="submit">Sign in</button>
+<button class="account-switch" id="riderForgotPassword" type="button">Forgot password?</button>
+</form>
+<form id="riderPasswordRecoveryForm" class="rider-login" hidden>
+<h2>Reset rider password</h2>
+<label for="riderNewPassword">New password</label><input id="riderNewPassword" type="password" autocomplete="new-password" minlength="6" required>
+<label for="riderConfirmPassword">Confirm new password</label><input id="riderConfirmPassword" type="password" autocomplete="new-password" minlength="6" required>
+<p class="err" id="riderPasswordRecoveryError" role="status" aria-live="polite"></p>
+<button class="btn dark" id="riderPasswordRecoverySubmit" type="submit">Update password</button>
 </form>
 <div id="riderWorkspace" hidden>
 <div class="dashboard-heading"><b id="riderWelcome"></b><div><button class="location-btn" id="refreshOrders" type="button">Refresh</button> <button class="location-btn stop" id="riderLogout" type="button">Sign out</button></div></div>
