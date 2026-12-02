@@ -144,6 +144,9 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
 .location-btn{border:1px solid var(--green);border-radius:8px;background:var(--green);color:#fff;padding:7px 9px;font-size:13px;font-weight:700}
 .location-btn.stop{background:var(--card);color:var(--ink)}
 .location-btn.send{background:var(--gold);border-color:var(--gold);color:var(--goldink)}
+.location-btn.cancel{background:#a32620;border-color:#a32620;color:#fff}
+.cancel-order-actions{margin-top:12px}
+.cancel-order-actions .sub{margin-bottom:8px}
 .live-dot{display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--mute)}
 .live-dot.on{background:#e63946;box-shadow:0 0 0 3px rgba(230,57,70,.15)}
 .contact{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}

@@ -151,6 +151,7 @@ function sub(){var s=0;for(var k in cart)s+=find(k).p*cart[k];return s}
 function cartShops(){var names=[];Object.keys(cart).forEach(function(k){var name=find(k).v.name;if(names.indexOf(name)<0)names.push(name)});return names}
 
 function locationPanel(){
+if(order&&order.status==="cancelled")return '<div class="location-card"><div><b>Location sharing stopped</b><small>Live location sharing ended when this order was cancelled.</small></div></div>';
 var status=locationSharing?"Sharing live":"Not shared";
 var detail=customerLocation?(order?customerLocation.lat.toFixed(5)+", "+customerLocation.lng.toFixed(5):"Location saved here; it will sync after checkout."):("Your exact location is only shared with the rider.");
 var h='<div class="location-card"><div><b><span class="live-dot '+(locationSharing?"on":"")+'"></span>'+status+'</b><small id="locationDetail">'+detail+'</small></div><div class="location-actions">'+
@@ -526,7 +527,7 @@ payment_method:$("cm").value
 if(result.error)throw result.error;
 var created=result.data&&result.data.order;
 if(!created)throw new Error("The order service did not return an order.");
-order={id:created.id,status:created.status,rider_id:created.rider_id,delivered_at:created.delivered_at,name:name,phone:phone,total:Number(created.total||0),deliveryFee:Number(created.delivery_fee||0),distanceKm:created.distance_km===null?null:Number(created.distance_km),pay:created.payment_method,shop:shopName,location:customerLocation};
+order={id:created.id,status:created.status,rider_id:created.rider_id,delivered_at:created.delivered_at,cancellation_fee:Number(created.cancellation_fee||0),cancellation_stage:created.cancellation_stage||null,cancelled_at:created.cancelled_at||null,name:name,phone:phone,total:Number(created.total||0),deliveryFee:Number(created.delivery_fee||0),distanceKm:created.distance_km===null?null:Number(created.distance_km),pay:created.payment_method,shop:shopName,location:customerLocation};
 try{localStorage.setItem("by_last_order",JSON.stringify({id:order.id,total:order.total}))}catch(error){}
 var orderText=[
 "Hello, a new delivery order has been placed. Please arrange a rider.",
@@ -554,10 +555,53 @@ button.disabled=false;button.textContent="Place order";
 }
 }
 
-var ORDER_STAGES=[["pending","Order received"],["confirmed","Rider accepted"],["preparing","Preparing for pickup"],["picked_up","Picked up"],["on_the_way","On the way"],["delivered","Delivered"]];
-function renderOrderProgress(status,riderId,deliveredAt){
+var ORDER_STAGES=[["pending","Order received"],["confirmed","Rider accepted"],["preparing","Preparing for pickup"],["dispatched","Rider dispatched to pickup"],["arrived_at_pickup","Rider arrived at pickup"],["picked_up","Item picked up"],["on_the_way","On the way"],["delivered","Delivered"]];
+function cancellationFeeFor(status,deliveryFee){
+if(["pending","confirmed","preparing","dispatched"].indexOf(status)>=0)return 0;
+if(status==="arrived_at_pickup")return Math.round(Number(deliveryFee||0)*0.25);
+if(status==="picked_up"||status==="on_the_way")return Number(deliveryFee||0);
+return null;
+}
+function renderCustomerCancellation(){
+var actions=$("cancelOrderActions"),notice=$("cancelOrderNotice"),button=$("cancelOrderButton");
+if(!actions||!notice||!button)return;
+if(!order||!order.status||order.status==="delivered"){
+actions.hidden=true;
+return;
+}
+actions.hidden=false;
+button.hidden=true;
+if(order.status==="cancelled"){
+var fee=Number(order.cancellation_fee||0);
+notice.textContent=fee>0
+?"Order cancelled. Cancellation fee due: "+kes(fee)+"."+(["picked_up","on_the_way"].indexOf(order.cancellation_stage)>=0?" The rider will contact you to arrange the item return.":"")
+:"Order cancelled. No cancellation fee is due.";
+return;
+}
+if(order.pay==="Quote required"){
+notice.textContent="For custom-quote orders, call support to request cancellation.";
+return;
+}
+var feeDue=cancellationFeeFor(order.status,order.deliveryFee);
+if(feeDue===null){
+notice.textContent="Contact support to request cancellation at this order stage.";
+return;
+}
+button.hidden=false;
+notice.textContent=feeDue===0
+?"Cancellation is free before the rider arrives at pickup."
+:order.status==="arrived_at_pickup"
+?"Cancellation now costs "+kes(feeDue)+" (25% of the delivery fee)."
+:"Cancellation after pickup costs the full delivery fee: "+kes(feeDue)+". If cancelled, the rider will contact you to arrange the item return.";
+}
+function renderOrderProgress(status,riderId,deliveredAt,cancellationFee,cancellationStage,cancelledAt){
 if(!order)return;
 order.status=status;order.rider_id=riderId;order.delivered_at=deliveredAt;
+order.cancellation_fee=Number(cancellationFee||0);order.cancellation_stage=cancellationStage||null;order.cancelled_at=cancelledAt||null;
+if(status==="cancelled"){
+if(locationWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(locationWatch);
+locationWatch=null;locationSharing=false;updateLocationUI();
+}
 var idx=ORDER_STAGES.findIndex(function(stage){return stage[0]===status});
 if(idx<0)idx=0;
 var label=status==="cancelled"?"Cancelled":ORDER_STAGES[idx][1];
@@ -569,6 +613,38 @@ var html="";
 if(status==="cancelled")html='<li class="now">Order cancelled</li>';
 else ORDER_STAGES.forEach(function(stage,i){html+='<li class="'+(i<idx||status==="delivered"?"done":i===idx?"now":"")+'">'+stage[1]+"</li>"});
 $("steps").innerHTML=html;
+renderCustomerCancellation();
+}
+async function cancelCustomerOrder(button){
+if(!order)return;
+if(!supabaseClient){
+$("cancelOrderNotice").textContent="The cancellation service is unavailable. Please contact support.";
+return;
+}
+var expectedStatus=order.status,feeDue=cancellationFeeFor(expectedStatus,order.deliveryFee);
+if(order.pay==="Quote required"||feeDue===null)return;
+var confirmation=feeDue===0
+?"Cancel this order? Cancellation is free before the rider arrives at pickup."
+:expectedStatus==="arrived_at_pickup"
+?"Cancel this order? A fee of "+kes(feeDue)+" (25% of the delivery fee) will be recorded as due."
+:"Cancel this order? The full delivery fee of "+kes(feeDue)+" will be recorded as due. The rider will contact you to arrange the item return.";
+if(!window.confirm(confirmation))return;
+button.disabled=true;
+var notice=$("cancelOrderNotice");
+notice.textContent="Cancelling order…";
+try{
+var result=await supabaseClient.rpc("cancel_customer_order",{requested_order_id:order.id,expected_status:expectedStatus});
+if(result.error)throw result.error;
+var cancellation=Array.isArray(result.data)?result.data[0]:result.data;
+if(!cancellation)throw new Error("The cancellation service did not return a result.");
+renderOrderProgress("cancelled",order.rider_id,order.delivered_at,cancellation.fee_due,cancellation.status_before_cancellation,cancellation.cancellation_recorded_at);
+toast(Number(cancellation.fee_due||0)>0?"Order cancelled. Fee due: "+kes(Number(cancellation.fee_due))+".":"Order cancelled with no fee.");
+}catch(error){
+console.error("Could not cancel customer order:",error);
+notice.textContent=error&&error.message?error.message:"Could not cancel the order. Please try again or contact support.";
+}finally{
+button.disabled=false;
+}
 }
 function renderRiderLocation(location){
 var status=$("riderLocationStatus"),map=$("riderMap"),message=$("riderMapMessage"),link=$("openRiderMap");
@@ -602,22 +678,25 @@ if(!order)return;
 if(orderChannel){supabaseClient.removeChannel(orderChannel);orderChannel=null}
 if(riderLocationChannel){supabaseClient.removeChannel(riderLocationChannel);riderLocationChannel=null}
 if($("trackLocation"))$("trackLocation").innerHTML=locationPanel();
-renderOrderProgress(order.status||"pending",order.rider_id||null,order.delivered_at||null);
+renderOrderProgress(order.status||"pending",order.rider_id||null,order.delivered_at||null,order.cancellation_fee||0,order.cancellation_stage||null,order.cancelled_at||null);
 renderRiderLocation(null);
 if(riderLocationFreshnessTimer)clearInterval(riderLocationFreshnessTimer);
 riderLocationFreshnessTimer=setInterval(function(){if(riderLocationData)renderRiderLocation(riderLocationData)},15000);
 if(!supabaseClient)return;
 orderChannel=supabaseClient.channel("order-status-"+order.id)
 .on("postgres_changes",{event:"UPDATE",schema:"public",table:"delivery_orders",filter:"id=eq."+order.id},function(payload){
-renderOrderProgress(payload.new.status,payload.new.rider_id,payload.new.delivered_at);
+renderOrderProgress(payload.new.status,payload.new.rider_id,payload.new.delivered_at,payload.new.cancellation_fee,payload.new.cancellation_stage,payload.new.cancelled_at);
+if(payload.new.status==="cancelled")renderRiderLocation(null);
 if(payload.new.status==="delivered")toast("Your delivery is complete.");
 })
 .subscribe();
 riderLocationChannel=supabaseClient.channel("rider-location-"+order.id)
 .on("postgres_changes",{event:"*",schema:"public",table:"rider_locations",filter:"order_id=eq."+order.id},function(payload){
+if(order.status==="cancelled"){renderRiderLocation(null);return}
 renderRiderLocation(payload.new);
 })
 .subscribe();
+if(order.status==="cancelled")return;
 supabaseClient.from("rider_locations").select("latitude,longitude,is_sharing,updated_at").eq("order_id",order.id).maybeSingle().then(function(result){
 if(result.error){console.error("Could not load rider location:",result.error);$("riderLocationStatus").textContent="Could not load the rider's location.";return}
 renderRiderLocation(result.data);
@@ -636,7 +715,7 @@ $("tsub").textContent="Restoring your last order…";
 try{
 await customerUser();
 var result=await supabaseClient.from("delivery_orders")
-.select("id,customer_name,phone,total,delivery_fee,distance_km,payment_method,status,rider_id,delivered_at")
+.select("id,customer_name,phone,total,delivery_fee,distance_km,payment_method,status,rider_id,delivered_at,cancellation_fee,cancellation_stage,cancelled_at")
 .eq("id",savedOrder.id)
 .maybeSingle();
 if(result.error)throw result.error;
@@ -650,6 +729,9 @@ id:row.id,
 status:row.status,
 rider_id:row.rider_id,
 delivered_at:row.delivered_at,
+cancellation_fee:Number(row.cancellation_fee||0),
+cancellation_stage:row.cancellation_stage||null,
+cancelled_at:row.cancelled_at||null,
 name:row.customer_name,
 phone:row.phone,
 total:Number(row.total||0),
@@ -668,6 +750,7 @@ $("tsub").textContent="Could not reload your last order. Check your connection a
 }
 }
 function statusName(status){
+if(status==="cancelled")return "Cancelled";
 var stage=ORDER_STAGES.filter(function(item){return item[0]===status})[0];
 return stage?stage[1]:status;
 }
@@ -678,7 +761,7 @@ return esc(item.name||"Item")+" × "+Number(item.quantity||1)+" — "+kes(Number
 }).join("<br>");
 }
 function nextDeliveryStatus(status){
-var next={confirmed:"preparing",preparing:"picked_up",picked_up:"on_the_way",on_the_way:"delivered"};
+var next={confirmed:"preparing",preparing:"dispatched",dispatched:"arrived_at_pickup",arrived_at_pickup:"picked_up",picked_up:"on_the_way",on_the_way:"delivered"};
 return next[status]||null;
 }
 function queryWithTimeout(query,description){
@@ -695,7 +778,7 @@ errorNode.textContent="";
 if(!previousOrders)list.innerHTML="<p>Loading orders…</p>";
 try{
 var result=await queryWithTimeout(riderClient.from("delivery_orders")
-.select("id,customer_name,phone,service_type,pickup_address,destination,details,preferred_time,items,subtotal,delivery_fee,distance_km,total,payment_method,status,rider_id,created_at,delivered_at")
+.select("id,customer_name,phone,service_type,pickup_address,destination,details,preferred_time,items,subtotal,delivery_fee,distance_km,total,payment_method,status,rider_id,created_at,delivered_at,cancellation_fee,cancellation_stage,cancelled_at")
 .order("created_at",{ascending:false}),"loading delivery orders");
 if(result.error)throw result.error;
 var locationResult=await queryWithTimeout(riderClient.from("delivery_locations").select("order_id,latitude,longitude,is_sharing,updated_at"),"loading customer locations");
@@ -721,7 +804,7 @@ var action="";
 if(!row.rider_id&&row.status==="pending")action='<button class="btn dark" data-claim-order="'+esc(row.id)+'">Accept this delivery</button>';
 else if(isAssigned){
 var next=nextDeliveryStatus(row.status);
-if(next)action='<button class="btn dark" data-advance-order="'+esc(row.id)+'" data-next-status="'+next+'">Mark '+esc(statusName(next).toLowerCase())+'</button>';
+if(next)action='<button class="btn dark" data-advance-order="'+esc(row.id)+'" data-current-status="'+esc(row.status)+'" data-next-status="'+next+'">Mark '+esc(statusName(next).toLowerCase())+'</button>';
 }
 var canShareLocation=isAssigned&&row.status!=="delivered"&&row.status!=="cancelled";
 var gpsLive=riderLocation&&riderLocation.is_sharing&&Date.now()-new Date(riderLocation.updated_at).getTime()<90000;
@@ -742,12 +825,15 @@ var whatsapp=row.phone
 var priceSummary=row.payment_method==="Quote required"
 ?'<b>Quote:</b> Confirm with customer before dispatch.'
 :'<b>Delivery:</b> '+kes(Number(row.delivery_fee||0))+(row.distance_km!==null&&row.distance_km!==undefined?' ('+Number(row.distance_km).toFixed(2)+' km at KES 30/km)':"")+'<br><b>Total:</b> '+kes(Number(row.total||0))+' ('+esc(row.payment_method||"Payment not specified")+')';
+var cancellationSummary=row.status==="cancelled"
+?'<p><b>Cancelled at:</b> '+esc(row.cancelled_at?new Date(row.cancelled_at).toLocaleString():"Not recorded")+'<br><b>Cancelled during:</b> '+esc(statusName(row.cancellation_stage||"unknown"))+'<br><b>Cancellation fee due:</b> '+kes(Number(row.cancellation_fee||0))+(["picked_up","on_the_way"].indexOf(row.cancellation_stage)>=0?'<br>Contact the customer to arrange the item return.':"")+'</p>'
+:"";
 html+='<article class="dashboard-order"><div class="dashboard-heading"><b>Order #'+esc(row.id)+'</b><span class="order-status">'+esc(statusName(row.status))+'</span></div>'+
 '<p><b>Customer:</b> '+esc(row.customer_name||"Customer")+' · <a href="tel:'+encodeURIComponent(row.phone||"")+'">'+esc(row.phone||"No phone supplied")+'</a></p>'+
 '<p><b>Service:</b> '+esc(row.service_type||"Delivery")+'<br><b>Pickup:</b> '+esc(row.pickup_address||"Not supplied")+(pickupMap?' · '+pickupMap:"")+'<br><b>Destination:</b> '+esc(row.destination||"Not supplied")+(destinationMap?' · '+destinationMap:"")+'</p>'+
 '<p><b>Items/details:</b><br>'+orderItemsText(row.items)+(row.details?'<br>'+esc(row.details):"")+'</p>'+
 '<p><b>Preferred time:</b> '+esc(row.preferred_time||"Not specified")+'<br>'+priceSummary+(row.delivered_at?'<br><b>Completed:</b> '+esc(new Date(row.delivered_at).toLocaleString()):"")+'</p>'+
-locationHtml+riderLocationHtml+'<div class="dashboard-actions">'+action+gpsButton+whatsapp+'</div></article>';
+cancellationSummary+locationHtml+riderLocationHtml+'<div class="dashboard-actions">'+action+gpsButton+whatsapp+'</div></article>';
 });
 list.innerHTML=html;
 }catch(error){
@@ -786,7 +872,13 @@ button.disabled=false;button.textContent="Sign in";
 function subscribeRiderUpdates(){
 if(riderChannel)riderClient.removeChannel(riderChannel);
 riderChannel=riderClient.channel("rider-updates-"+riderUser.id)
-.on("postgres_changes",{event:"*",schema:"public",table:"delivery_orders"},function(){loadRiderOrders()})
+.on("postgres_changes",{event:"*",schema:"public",table:"delivery_orders"},function(payload){
+if(payload.new.status==="cancelled"&&riderLocationOrderId===payload.new.id){
+if(riderLocationWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(riderLocationWatch);
+riderLocationWatch=null;riderLocationOrderId=null;riderLocationGeneration++;riderLocationSavedOnce=false;
+}
+loadRiderOrders();
+})
 .on("postgres_changes",{event:"*",schema:"public",table:"delivery_locations"},function(){loadRiderOrders()})
 .subscribe();
 }
@@ -812,13 +904,13 @@ $("riderDashboardError").textContent="Could not accept this delivery. Refresh th
 button.disabled=false;
 }
 }
-async function advanceDelivery(id,status,button){
+async function advanceDelivery(id,currentStatus,status,button){
 button.disabled=true;
 try{
 if(status==="delivered"&&!await stopRiderLocationShare(id,false))throw new Error("Could not stop GPS sharing.");
 var update={status:status};
 if(status==="delivered")update.delivered_at=new Date().toISOString();
-var result=await riderClient.from("delivery_orders").update(update).eq("id",id).eq("rider_id",riderUser.id).select("id").single();
+var result=await riderClient.from("delivery_orders").update(update).eq("id",id).eq("rider_id",riderUser.id).eq("status",currentStatus).select("id").single();
 if(result.error)throw result.error;
 await loadRiderOrders();
 }catch(error){
@@ -916,8 +1008,9 @@ else if(t.id==="closeMapPicker"||t.id==="mapPicker")closeLocationMap();
 else if(t.id==="saveMapLocation")saveSelectedMapLocation();
 else if(t.id==="useCurrentMapLocation")useCurrentLocationOnMap();
 else if(t.id==="orderWhatsApp")sendOrderWhatsAppUpdate();
+else if(t.id==="cancelOrderButton")cancelCustomerOrder(t);
 else if(claimButton)claimDelivery(claimButton.dataset.claimOrder,claimButton);
-else if(advanceButton)advanceDelivery(advanceButton.dataset.advanceOrder,advanceButton.dataset.nextStatus,advanceButton);
+else if(advanceButton)advanceDelivery(advanceButton.dataset.advanceOrder,advanceButton.dataset.currentStatus,advanceButton.dataset.nextStatus,advanceButton);
 else if(startGpsButton)startRiderLocationShare(startGpsButton.dataset.startRiderGps,startGpsButton);
 else if(stopGpsButton){stopGpsButton.disabled=true;stopRiderLocationShare(stopGpsButton.dataset.stopRiderGps,true).then(function(stopped){if(!stopped)stopGpsButton.disabled=false})}
 else if(whatsappButton)sendRiderWhatsAppUpdate(whatsappButton.dataset.orderWhatsapp,whatsappButton.dataset.orderId,whatsappButton.dataset.orderStatus);
