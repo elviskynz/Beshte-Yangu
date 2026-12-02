@@ -40,8 +40,8 @@ locationMarker.on("dragend",function(event){setSelectedMapPoint(event.target.get
 $("mapPickerStatus").textContent="Selected pin: "+point.lat.toFixed(6)+", "+point.lng.toFixed(6);
 $("saveMapLocation").disabled=false;
 }
-function openLocationMap(fieldId){
-if(fieldId!=="customPickupLocation"&&fieldId!=="cl")return;
+function openLocationMap(fieldId,focusSearch){
+if(["customPickupLocation","cl","rqPickup","rqDestination"].indexOf(fieldId)<0)return;
 var field=$(fieldId);
 if(!field)return;
 locationSearchGeneration++;
@@ -72,6 +72,7 @@ locationMap.setView([-1.0333,37.0693],13);
 if(locationMarker){locationMap.removeLayer(locationMarker);locationMarker=null}
 }
 setTimeout(function(){locationMap.invalidateSize()},100);
+if(focusSearch)setTimeout(function(){$("locationSearchQuery").focus()},150);
 }catch(error){
 console.error("Could not open the location map:",error);
 $("mapPickerStatus").textContent="The map could not load. Check your internet connection and try again.";
@@ -910,7 +911,7 @@ else if(installButton)installPwa();
 else if(t.id==="closeAccountDialog"||t.id==="accountDialog")$("accountDialog").close();
 else if(t.id==="toggleCustomerAuth")setCustomerAuthMode(customerAuthMode==="signin"?"signup":"signin");
 else if(t.id==="customerSignOut")signOutCustomer();
-else if(mapPickerButton)openLocationMap(mapPickerButton.dataset.openMap);
+else if(mapPickerButton)openLocationMap(mapPickerButton.dataset.openMap,mapPickerButton.dataset.focusSearch==="true");
 else if(t.id==="closeMapPicker"||t.id==="mapPicker")closeLocationMap();
 else if(t.id==="saveMapLocation")saveSelectedMapLocation();
 else if(t.id==="useCurrentMapLocation")useCurrentLocationOnMap();

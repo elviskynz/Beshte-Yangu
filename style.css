@@ -92,6 +92,8 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
 .check-row{display:flex;align-items:flex-start;gap:8px;font-weight:400}
 .check-row input{width:auto;margin-top:5px}
 .check-row a{color:var(--green)}
+.request-map-actions{display:flex;gap:8px;margin-top:6px}
+.request-map-actions button{flex:1}
 .policy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
 .policy-card summary{cursor:pointer;font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:18px;font-weight:800;line-height:1.1}
 .policy-card[open] summary{margin-bottom:10px}

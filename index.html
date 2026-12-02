@@ -61,8 +61,8 @@
 <div><label for="rqPhone">Phone number</label><input id="rqPhone" type="tel" autocomplete="tel" placeholder="07XX XXX XXX" required></div>
 <div><label for="rqService">Service</label><select id="rqService" required><option value="">Choose a service</option><option>Parcel delivery</option><option>Shopping errand</option><option>Document delivery</option><option>Personal errand</option><option>Other</option></select></div>
 <div><label for="rqTime">Preferred date and time</label><input id="rqTime" type="datetime-local" required></div>
-<div><label for="rqPickup">Pickup location</label><input id="rqPickup" placeholder="Area and landmark" required></div>
-<div><label for="rqDestination">Destination</label><input id="rqDestination" placeholder="Area and landmark" required></div>
+<div><label for="rqPickup">Pickup location</label><input id="rqPickup" placeholder="Area and landmark" required><div class="request-map-actions"><button class="location-btn" type="button" data-open-map="rqPickup">Choose on map</button><button class="location-btn" type="button" data-open-map="rqPickup" data-focus-search="true">Search on map</button></div></div>
+<div><label for="rqDestination">Destination</label><input id="rqDestination" placeholder="Area and landmark" required><div class="request-map-actions"><button class="location-btn" type="button" data-open-map="rqDestination">Choose on map</button><button class="location-btn" type="button" data-open-map="rqDestination" data-focus-search="true">Search on map</button></div></div>
 <div class="full"><label for="rqDetails">What needs to be delivered or done?</label><textarea id="rqDetails" rows="3" minlength="5" required></textarea></div>
 </div>
 <label class="check-row"><input id="rqConsent" type="checkbox" required><span>I agree to the <a href="#policies">delivery terms and privacy notice</a>.</span></label>
@@ -130,7 +130,7 @@
 <div class="toast" id="toast" role="status"></div>
 <div id="mapPicker" class="map-picker" hidden>
 <div class="map-picker-card" role="dialog" aria-modal="true" aria-labelledby="mapPickerTitle">
-<div class="map-picker-heading"><h2 id="mapPickerTitle">Choose a location</h2><button class="x" id="closeMapPicker" type="button" aria-label="Close map">×</button></div>
+<div class="map-picker-heading"><h2 id="mapPickerTitle">Search or choose a location</h2><button class="x" id="closeMapPicker" type="button" aria-label="Close map">×</button></div>
 <form id="locationSearchForm" class="location-search">
 <label for="locationSearchQuery">Search for an area or landmark</label>
 <div class="location-search-row"><input id="locationSearchQuery" type="search" placeholder="e.g. Thika Level 5 Hospital" autocomplete="off" required><button class="location-btn" id="locationSearchButton" type="submit">Search</button></div>
