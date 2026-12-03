@@ -36,6 +36,8 @@
 </form>
 <div id="riderWorkspace" hidden>
 <div class="dashboard-heading"><b id="riderWelcome"></b><div><button class="location-btn" id="refreshOrders" type="button">Refresh</button> <button class="location-btn stop" id="riderLogout" type="button">Sign out</button></div></div>
+<p id="riderRealtimeStatus" class="rider-live-status" role="status" aria-live="polite">Connecting to live order updates…</p>
+<p id="riderNewOrderNotice" class="rider-new-order-notice" role="alert" aria-live="assertive" hidden></p>
 <p class="err" id="riderDashboardError" role="status"></p>
 <p class="sub">For an assigned active order, choose “Share GPS with customer” to start. Location sharing requires browser permission and can be stopped at any time.</p>
 <div id="riderOrders"></div>

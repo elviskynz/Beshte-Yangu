@@ -120,6 +120,8 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
 .customer-order-record-details p{margin:8px 0}
 .install-btn[hidden]{display:none}
 .dashboard-heading,.dashboard-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rider-live-status{margin:6px 0;color:var(--mute);font-size:13px}
+.rider-new-order-notice{margin:12px 0;padding:12px 14px;border:1px solid var(--ok);border-radius:10px;background:var(--card);font-weight:700}
 .dashboard-order{margin:12px 0}
 .dashboard-order p{margin:8px 0}
 .dashboard-order a{color:var(--green)}

@@ -250,7 +250,7 @@ h+='<div class="tot" style="margin-top:10px"><span>Subtotal</span><b>'+kes(sub()
 $("db").innerHTML=h}
 else if(view==="check"){$("dt").textContent="Checkout";var h='<label for="cn">Your name</label><input id="cn" autocomplete="name"><label for="cp">Phone (M-Pesa number)</label><input id="cp" type="tel" autocomplete="tel" placeholder="07XX XXX XXX"><div class="custom-pickup-fields"><b>Pickup location</b><p>Choose the exact pickup point on the map. Delivery is calculated by road distance at KES 30 per kilometre.</p><label for="customPickupLocation">Pickup address or landmark</label><input id="customPickupLocation" placeholder="Area, business name, or landmark"><button class="location-btn map-choice" type="button" data-open-map="customPickupLocation">Choose pickup on map</button><label for="customPickupDetails">Parcel or errand details</label><textarea id="customPickupDetails" rows="2" placeholder="Describe the parcel or what you need done."></textarea></div><label for="cl">Destination address or landmark</label><textarea id="cl" rows="2" placeholder="Area and landmark, e.g. near Thika Level 5 Hospital"></textarea><button class="location-btn map-choice" type="button" data-open-map="cl">Choose destination on map</button><div id="cartLocation">'+locationPanel()+'</div><label for="cm">Payment</label><select id="cm"><option>M-Pesa</option><option>Cash</option></select><div id="sum" style="margin-top:12px"></div><p class="sub" id="routeQuoteStatus" role="status" aria-live="polite"></p><p class="err" id="cerr" role="status"></p><button class="btn dark" id="place" style="width:100%">Place order</button>';
 $("db").innerHTML=h;sumUp()}
-else{$("dt").textContent="Order placed";var orderMessage=order.pay==="Quote required"?"The rider will confirm the pickup price with you before dispatch.":"Road distance "+order.distanceKm.toFixed(2)+" km · delivery "+kes(order.deliveryFee)+" · total "+kes(order.total)+" ("+order.pay+").";$("db").innerHTML='<p><b>Thank you, '+esc(order.name)+'!</b> Your order <b>#'+order.id+'</b> is confirmed.</p><p>'+orderMessage+' A rider will update your order status.</p>'+locationPanel()+'<button class="btn dark" id="orderWhatsApp" style="width:100%;margin-top:10px">Get updates on WhatsApp</button><button class="btn dark" id="seetrack" style="width:100%;margin-top:10px">Track my order</button>'}}
+else{$("dt").textContent="Order placed";var orderMessage=order.pay==="Quote required"?"The rider will confirm the pickup price with you before dispatch.":"Road distance "+order.distanceKm.toFixed(2)+" km · delivery "+kes(order.deliveryFee)+" · total "+kes(order.total)+" ("+order.pay+").";$("db").innerHTML='<p><b>Thank you, '+esc(order.name)+'!</b> Your order <b>#'+order.id+'</b> has been made.</p><p>Please await confirmation and a call from the rider.</p><p>'+orderMessage+'</p>'+locationPanel()+'<button class="btn dark" id="seetrack" style="width:100%;margin-top:10px">Track my order</button>'}}
 function renderCheckoutSummary(){
 var subtotalAmount=sub();
 var subtotalLine=Object.keys(cart).length?'<div class="tot"><span>Subtotal</span><span>'+kes(subtotalAmount)+'</span></div>':"";
@@ -612,14 +612,6 @@ err.textContent="Could not save your request. Check the Supabase setup and try a
 button.disabled=false;button.textContent="Request a quote on WhatsApp";
 }
 }
-function sendOrderWhatsAppUpdate(){
-if(!order)return;
-var message=order.pay==="Quote required"
-?"Hello, I submitted custom pickup order #"+order.id+". Please confirm the price and send me delivery status updates."
-:"Hello, I placed order #"+order.id+" for "+kes(order.total)+". Please send me delivery status updates on this number.";
-openWhatsApp("0735198313",message);
-}
-
 async function customerUser(){
 if(!supabaseClient)throw new Error("Supabase client library did not load.");
 var sessionResult=await supabaseClient.auth.getSession();
@@ -642,8 +634,6 @@ if(!cartKeys.length&&!selectedService&&!customPickupMode)return $("cerr").textCo
 if(!pickup||!destination)return $("cerr").textContent="Choose both pickup and destination pins to calculate the delivery fee.";
 var quoteMatches=currentDeliveryQuote&&pickup&&destination&&currentDeliveryQuote.pickup.latitude===pickup.latitude&&currentDeliveryQuote.pickup.longitude===pickup.longitude&&currentDeliveryQuote.destination.latitude===destination.latitude&&currentDeliveryQuote.destination.longitude===destination.longitude;
 if(!quoteMatches)return $("cerr").textContent="Wait for the road-distance quote to finish, then try again.";
-var whatsAppWindow=window.open("about:blank","_blank");
-if(!whatsAppWindow)return $("cerr").textContent="Allow pop-ups to continue to WhatsApp.";
 var button=$("place");button.disabled=true;button.textContent="Placing order…";$("cerr").textContent="";
 try{
 await customerUser();
@@ -674,27 +664,10 @@ var created=result.data&&result.data.order;
 if(!created)throw new Error("The order service did not return an order.");
 order={id:created.id,status:created.status,rider_id:created.rider_id,delivered_at:created.delivered_at,cancellation_fee:Number(created.cancellation_fee||0),cancellation_stage:created.cancellation_stage||null,cancelled_at:created.cancelled_at||null,name:name,phone:phone,total:Number(created.total||0),deliveryFee:Number(created.delivery_fee||0),distanceKm:created.distance_km===null?null:Number(created.distance_km),pay:created.payment_method,shop:shopName,location:customerLocation};
 try{localStorage.setItem("by_last_order",JSON.stringify({id:order.id,total:order.total}))}catch(error){}
-var orderText=[
-"Hello, a new delivery order has been placed. Please arrange a rider.",
-"Order: #"+order.id,
-"Name: "+name,
-"Phone: "+phone,
-"Service: "+serviceType,
-"Pickup: "+pickupAddress,
-"Destination: "+destinationText,
-"Details: "+customDetails,
-"Items: "+(itemRows.length?itemRows.map(function(item){return item.quantity+" x "+item.name+" ("+item.shop+")"}).join("; "):"N/A"),
-"Subtotal: "+kes(subtotalAmount),
-"Delivery: "+kes(order.deliveryFee),
-"Total: "+kes(order.total),
-"Payment: "+order.pay
-].join("\n");
 cart={};customPickupMode=false;selectedService=null;count();view="done";drawer();startTrack();
-try{whatsAppWindow.location.href=whatsAppUrl("0735198313",orderText)}catch(whatsAppError){console.error("Could not open WhatsApp for the new order:",whatsAppError);toast("Order placed, but WhatsApp could not be opened. Use the WhatsApp button below.")}
 if(customerLocation)await saveCustomerLocation();
 }catch(error){
 console.error("Could not place order:",error);
-whatsAppWindow.close();
 $("cerr").textContent=await deliveryErrorMessage(error,"Could not place the order. Check your connection and route-pricing setup, then try again.");
 button.disabled=false;button.textContent="Place order";
 }
@@ -1074,14 +1047,26 @@ function subscribeRiderUpdates(){
 if(riderChannel)riderClient.removeChannel(riderChannel);
 riderChannel=riderClient.channel("rider-updates-"+riderUser.id)
 .on("postgres_changes",{event:"*",schema:"public",table:"delivery_orders"},function(payload){
-if(payload.new.status==="cancelled"&&riderLocationOrderId===payload.new.id){
+if(payload.eventType==="INSERT"&&payload.new&&payload.new.status==="pending"&&!payload.new.rider_id){
+var notice=$("riderNewOrderNotice");
+notice.textContent="New order #"+payload.new.id+" has arrived. Open its details below to review and accept it.";
+notice.hidden=false;
+}
+if(payload.new&&payload.new.status==="cancelled"&&riderLocationOrderId===payload.new.id){
 if(riderLocationWatch!==null&&navigator.geolocation)navigator.geolocation.clearWatch(riderLocationWatch);
 riderLocationWatch=null;riderLocationOrderId=null;riderLocationGeneration++;riderLocationSavedOnce=false;
 }
 loadRiderOrders();
 })
 .on("postgres_changes",{event:"*",schema:"public",table:"delivery_locations"},function(){loadRiderOrders()})
-.subscribe();
+.subscribe(function(status,error){
+var statusNode=$("riderRealtimeStatus");
+if(status==="SUBSCRIBED")statusNode.textContent="Live order updates are connected.";
+else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"){
+console.error("Rider live updates are unavailable:",error||status);
+statusNode.textContent="Live order updates are unavailable. Use Refresh to check for new orders.";
+}
+});
 }
 async function riderSignOut(){
 if(riderLocationOrderId&&!await stopRiderLocationShare(riderLocationOrderId,false))return;
@@ -1208,7 +1193,6 @@ else if(mapPickerButton)openLocationMap(mapPickerButton.dataset.openMap,mapPicke
 else if(t.id==="closeMapPicker"||t.id==="mapPicker")closeLocationMap();
 else if(t.id==="saveMapLocation")saveSelectedMapLocation();
 else if(t.id==="useCurrentMapLocation")useCurrentLocationOnMap();
-else if(t.id==="orderWhatsApp")sendOrderWhatsAppUpdate();
 else if(t.id==="cancelOrderButton")cancelCustomerOrder(t);
 else if(claimButton)claimDelivery(claimButton.dataset.claimOrder,claimButton);
 else if(advanceButton)advanceDelivery(advanceButton.dataset.advanceOrder,advanceButton.dataset.currentStatus,advanceButton.dataset.nextStatus,advanceButton);
