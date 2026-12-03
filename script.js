@@ -12,7 +12,7 @@ var customerOrderHistoryUserId=null,customerOrderHistoryLoaded=false,customerOrd
 var SUPABASE_URL="https://bsidtqkdotitywdppyny.supabase.co";
 var SUPABASE_PUBLISHABLE_KEY="sb_publishable_A1nPFqaa8ecHJ90K6mIObQ_LDzP92mU";
 var supabaseClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{detectSessionInUrl:Boolean(document.getElementById("customerAuthForm"))}}):null;
-var riderClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:"beshte-rider-auth",detectSessionInUrl:Boolean(document.getElementById("riderLoginForm"))}}):null;
+var riderClient=window.supabase?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{storageKey:"beshte-rider-auth",persistSession:true,autoRefreshToken:true,detectSessionInUrl:Boolean(document.getElementById("riderLoginForm"))}}):null;
 var locationWriteWarning=false;
 function $(i){return document.getElementById(i)}
 function kes(n){return "KES "+n.toLocaleString("en-KE")}
@@ -1024,14 +1024,23 @@ try{
 if(!riderClient)throw new Error("Supabase client library did not load.");
 var auth=await riderClient.auth.signInWithPassword({email:$("riderEmail").value.trim(),password:$("riderPassword").value});
 if(auth.error)throw auth.error;
-var profile=await riderClient.from("rider_profiles").select("display_name,vehicle_info").eq("user_id",auth.data.user.id).maybeSingle();
+await activateRiderSession(auth.data.user);
+}catch(error){
+console.error("Rider sign-in failed:",error);
+errorNode.textContent="Sign-in failed or this account is not authorized for the rider dashboard.";
+}finally{
+button.disabled=false;button.textContent="Sign in";
+}
+}
+async function activateRiderSession(user){
+var profile=await riderClient.from("rider_profiles").select("display_name,vehicle_info").eq("user_id",user.id).maybeSingle();
 if(profile.error)throw profile.error;
 if(!profile.data){
 var signOut=await riderClient.auth.signOut();
-if(signOut.error)throw signOut.error;
+if(signOut.error)console.error("Could not clear the session for a non-rider account:",signOut.error);
 throw new Error("This user is not enabled as the rider.");
 }
-riderUser=auth.data.user;riderProfile=profile.data;
+riderUser=user;riderProfile=profile.data;
 $("riderLoginForm").hidden=true;$("riderWorkspace").hidden=false;
 $("riderWelcome").textContent="Signed in as "+riderProfile.display_name;
 subscribeRiderUpdates();
@@ -1043,11 +1052,17 @@ $("riderPushStatus").textContent="Notifications could not sync. Use the button b
 });
 }
 await loadRiderOrders();
+}
+async function restoreRiderSession(){
+if(!riderClient)return;
+try{
+var result=await riderClient.auth.getSession();
+if(result.error)throw result.error;
+if(riderPasswordRecoveryActive||!result.data.session)return;
+await activateRiderSession(result.data.session.user);
 }catch(error){
-console.error("Rider sign-in failed:",error);
-errorNode.textContent="Sign-in failed or this account is not authorized for the rider dashboard.";
-}finally{
-button.disabled=false;button.textContent="Sign in";
+console.error("Could not restore the rider session:",error);
+$("riderLoginError").textContent="Could not restore your saved rider session. Please sign in again.";
 }
 }
 async function syncRiderPushSubscription(){
@@ -1288,7 +1303,10 @@ if($("riderLoginForm")){
 $("riderLoginForm").addEventListener("submit",riderSignIn);
 if($("riderForgotPassword"))$("riderForgotPassword").addEventListener("click",requestRiderPasswordReset);
 if($("riderPasswordRecoveryForm"))$("riderPasswordRecoveryForm").addEventListener("submit",submitRiderPasswordRecovery);
-if(riderClient)riderClient.auth.onAuthStateChange(function(event){if(event==="PASSWORD_RECOVERY")showRiderPasswordRecovery()});
+if(riderClient){
+riderClient.auth.onAuthStateChange(function(event){if(event==="PASSWORD_RECOVERY")showRiderPasswordRecovery()});
+restoreRiderSession();
+}
 }
 window.addEventListener("beforeinstallprompt",function(event){
 event.preventDefault();pendingPwaInstall=event;
