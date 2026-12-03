@@ -1035,12 +1035,60 @@ riderUser=auth.data.user;riderProfile=profile.data;
 $("riderLoginForm").hidden=true;$("riderWorkspace").hidden=false;
 $("riderWelcome").textContent="Signed in as "+riderProfile.display_name;
 subscribeRiderUpdates();
+if("Notification" in window&&Notification.permission==="granted"){
+$("riderPushStatus").textContent="Syncing order notifications on this phone…";
+syncRiderPushSubscription().catch(function(error){
+console.error("Could not sync rider push notifications:",error);
+$("riderPushStatus").textContent="Notifications could not sync. Use the button below to retry.";
+});
+}
 await loadRiderOrders();
 }catch(error){
 console.error("Rider sign-in failed:",error);
 errorNode.textContent="Sign-in failed or this account is not authorized for the rider dashboard.";
 }finally{
 button.disabled=false;button.textContent="Sign in";
+}
+}
+async function syncRiderPushSubscription(){
+if(!riderUser)throw new Error("Sign in to enable rider notifications.");
+if(!("Notification" in window)||!("serviceWorker" in navigator))throw new Error("This browser does not support web push notifications.");
+if(!window.isSecureContext)throw new Error("Notifications require the secure HTTPS website.");
+if(Notification.permission!=="granted")throw new Error("Allow notifications in your browser settings, then try again.");
+if(!window.firebase||!window.FIREBASE_CONFIG||!window.FIREBASE_VAPID_KEY)throw new Error("Firebase messaging is not configured on this page.");
+if(!await firebase.messaging.isSupported())throw new Error("This browser does not support Firebase web push notifications.");
+if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
+var registration=await navigator.serviceWorker.ready;
+var messaging=firebase.messaging();
+var token=await messaging.getToken({vapidKey:FIREBASE_VAPID_KEY,serviceWorkerRegistration:registration});
+if(!token)throw new Error("Firebase did not return a device registration token.");
+var result=await riderClient.from("rider_push_subscriptions").upsert({
+fcm_token:token,
+rider_id:riderUser.id,
+updated_at:new Date().toISOString()
+},{onConflict:"fcm_token"});
+if(result.error)throw result.error;
+$("riderPushStatus").textContent="New-order notifications are enabled on this phone.";
+var button=$("enableRiderNotifications");
+if(button)button.textContent="Notifications enabled";
+return token;
+}
+async function enableRiderNotifications(){
+var button=$("enableRiderNotifications"),status=$("riderPushStatus");
+button.disabled=true;button.textContent="Enabling notifications…";
+try{
+if(!("Notification" in window))throw new Error("This browser does not support web notifications.");
+var permission=Notification.permission;
+if(permission==="default")permission=await Notification.requestPermission();
+if(permission!=="granted")throw new Error(permission==="denied"?"Notifications are blocked in this browser. Allow them in site settings, then try again.":"Notification permission was not granted.");
+await syncRiderPushSubscription();
+button.textContent="Notifications enabled";
+}catch(error){
+console.error("Could not enable rider notifications:",error);
+status.textContent=error&&error.message?error.message:"Could not enable notifications. Check your connection and try again.";
+button.textContent="Enable order notifications";
+}finally{
+button.disabled=false;
 }
 }
 function subscribeRiderUpdates(){
@@ -1200,6 +1248,7 @@ else if(startGpsButton)startRiderLocationShare(startGpsButton.dataset.startRider
 else if(stopGpsButton){stopGpsButton.disabled=true;stopRiderLocationShare(stopGpsButton.dataset.stopRiderGps,true).then(function(stopped){if(!stopped)stopGpsButton.disabled=false})}
 else if(whatsappButton)sendRiderWhatsAppUpdate(whatsappButton.dataset.orderWhatsapp,whatsappButton.dataset.orderId,whatsappButton.dataset.orderStatus);
 else if(t.id==="refreshOrders")loadRiderOrders();
+else if(t.id==="enableRiderNotifications")enableRiderNotifications();
 else if(t.id==="riderLogout")riderSignOut();
 else if(serviceButton)chooseService(serviceButton.dataset.service);
 else if(d.c){cat=d.c;renderTabs();renderVendors()}

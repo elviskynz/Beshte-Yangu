@@ -100,6 +100,8 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);borde
 .policy-card ul{margin:0;padding-left:20px}
 .policy-card li+li{margin-top:8px}
 .rider-login{max-width:420px}
+.rider-notification-settings{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.rider-notification-settings .rider-live-status{margin:0}
 .accountbtn{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:8px;padding:7px 10px;font-size:14px}
 .accountbtn:hover{background:rgba(255,255,255,.15)}
 .account-dialog{width:min(440px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--bg);color:var(--ink)}

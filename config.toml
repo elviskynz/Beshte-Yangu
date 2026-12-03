@@ -1,0 +1,5 @@
+[functions.delivery-pricing]
+verify_jwt = true
+
+[functions.notify-new-order]
+verify_jwt = false

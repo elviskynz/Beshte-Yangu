@@ -37,6 +37,7 @@
 <div id="riderWorkspace" hidden>
 <div class="dashboard-heading"><b id="riderWelcome"></b><div><button class="location-btn" id="refreshOrders" type="button">Refresh</button> <button class="location-btn stop" id="riderLogout" type="button">Sign out</button></div></div>
 <p id="riderRealtimeStatus" class="rider-live-status" role="status" aria-live="polite">Connecting to live order updates…</p>
+<div class="rider-notification-settings"><p id="riderPushStatus" class="rider-live-status" role="status" aria-live="polite">Enable notifications on this phone to receive new-order alerts.</p><button class="location-btn" id="enableRiderNotifications" type="button">Enable order notifications</button></div>
 <p id="riderNewOrderNotice" class="rider-new-order-notice" role="alert" aria-live="assertive" hidden></p>
 <p class="err" id="riderDashboardError" role="status"></p>
 <p class="sub">For an assigned active order, choose “Share GPS with customer” to start. Location sharing requires browser permission and can be stopped at any time.</p>
@@ -48,6 +49,9 @@
 <footer><div class="wrap">Beshte Yangu Rider Portal</div></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./firebase-config.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js"></script>
 <script src="script.js"></script>
 </body>
 </html>
