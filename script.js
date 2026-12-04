@@ -1186,7 +1186,11 @@ if(result.error)throw result.error;
 await loadRiderOrders();
 }catch(error){
 console.error("Could not update delivery status:",error);
-$("riderDashboardError").textContent="Could not update this delivery. Refresh and try again.";
+var errorCode=error&&error.code;
+var errorMessage=error&&error.message?error.message:"Unknown database error.";
+if(errorCode==="PGRST116")errorMessage="No matching order was updated. Its status may have changed or it may no longer be assigned to you. Refresh the orders and try again.";
+else if(errorCode==="42501")errorMessage="The database denied this update. Check the rider status-update permissions and policy in Supabase.";
+$("riderDashboardError").textContent="Could not update this delivery"+(errorCode?" ("+errorCode+")":"")+": "+errorMessage;
 button.disabled=false;
 }
 }
