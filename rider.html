@@ -17,7 +17,8 @@
 </div></header>
 
 <main>
-<section><div class="wrap">
+<section class="rider-page-section"><div class="wrap">
+<div id="riderLoginIntro">
 <h1>Rider portal</h1>
 <p class="sub">Sign in to view and update delivery orders. Rider accounts are created by the administrator.</p>
 <form id="riderLoginForm" class="rider-login">
@@ -34,14 +35,27 @@
 <p class="err" id="riderPasswordRecoveryError" role="status" aria-live="polite"></p>
 <button class="btn dark" id="riderPasswordRecoverySubmit" type="submit">Update password</button>
 </form>
+</div>
 <div id="riderWorkspace" hidden>
-<div class="dashboard-heading"><b id="riderWelcome"></b><div><button class="location-btn" id="refreshOrders" type="button">Refresh</button> <button class="location-btn stop" id="riderLogout" type="button">Sign out</button></div></div>
-<p id="riderRealtimeStatus" class="rider-live-status" role="status" aria-live="polite">Connecting to live order updates…</p>
+<div class="rider-dashboard-top">
+<div><span class="rider-eyebrow">Rider workspace</span><h1>Welcome back, <span id="riderWelcome"></span></h1><p id="riderVehicle" class="sub"></p></div>
+<div class="rider-dashboard-buttons"><button class="location-btn" id="refreshOrders" type="button">Refresh orders</button><button class="location-btn stop" id="riderLogout" type="button">Sign out</button></div>
+</div>
+<nav class="rider-dashboard-nav" aria-label="Rider dashboard navigation"><a href="#riderOverview">Overview</a><a href="#riderDeliveryQueue">Deliveries</a></nav>
+<p id="riderRealtimeStatus" class="rider-live-status rider-connection" role="status" aria-live="polite">Connecting to live order updates…</p>
 <div class="rider-notification-settings"><p id="riderPushStatus" class="rider-live-status" role="status" aria-live="polite">Enable notifications on this phone to receive new-order alerts.</p><button class="location-btn" id="enableRiderNotifications" type="button">Enable order notifications</button></div>
 <p id="riderNewOrderNotice" class="rider-new-order-notice" role="alert" aria-live="assertive" hidden></p>
 <p class="err" id="riderDashboardError" role="status"></p>
-<p class="sub">For an assigned active order, choose “Share GPS with customer” to start. Location sharing requires browser permission and can be stopped at any time.</p>
-<div id="riderOrders"></div>
+<div id="riderOverview" class="rider-overview">
+<div class="rider-stat-card available"><span class="rider-stat-icon" aria-hidden="true">⌁</span><span class="rider-stat-label">Open deliveries</span><b id="riderOpenCount">0</b><small>Waiting for a rider</small></div>
+<div class="rider-stat-card active"><span class="rider-stat-icon" aria-hidden="true">🏍</span><span class="rider-stat-label">My active</span><b id="riderActiveCount">0</b><small>Assigned to you</small></div>
+<div class="rider-stat-card completed"><span class="rider-stat-icon" aria-hidden="true">✓</span><span class="rider-stat-label">Completed today</span><b id="riderCompletedToday">0</b><small>Delivered today</small></div>
+<div class="rider-stat-card total"><span class="rider-stat-icon" aria-hidden="true">↗</span><span class="rider-stat-label">Completed total</span><b id="riderCompletedTotal">0</b><small>Your deliveries</small></div>
+<div class="rider-stat-card fees"><span class="rider-stat-icon" aria-hidden="true">KES</span><span class="rider-stat-label">Completed delivery fees</span><b id="riderCompletedFees">KES 0</b><small>Recorded quotes; payment receipt isn’t tracked</small></div>
+</div>
+<div class="rider-queue-heading" id="riderDeliveryQueue"><div><h2>Delivery queue</h2><p class="sub">Review new requests or manage your assigned deliveries.</p></div></div>
+<p class="rider-tip"><b>Rider tip</b><span>Confirm the pickup details with the customer before setting off. Share GPS only while handling an active delivery.</span></p>
+<div id="riderOrders" class="rider-orders"></div>
 </div>
 </div></section>
 </main>

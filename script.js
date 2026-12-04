@@ -907,6 +907,23 @@ var riderLocationResult=await queryWithTimeout(riderClient.from("rider_locations
 if(riderLocationResult.error)throw riderLocationResult.error;
 var riderLocations={};
 riderLocationResult.data.forEach(function(location){riderLocations[location.order_id]=location});
+var today=new Date().toLocaleDateString();
+var openCount=0,activeCount=0,completedToday=0,completedTotal=0,completedFees=0;
+result.data.forEach(function(row){
+var isAssigned=row.rider_id===riderUser.id;
+if(!row.rider_id&&row.status==="pending")openCount++;
+if(isAssigned&&row.status!=="delivered"&&row.status!=="cancelled")activeCount++;
+if(isAssigned&&row.status==="delivered"){
+completedTotal++;
+completedFees+=Number(row.delivery_fee||0);
+if(row.delivered_at&&new Date(row.delivered_at).toLocaleDateString()===today)completedToday++;
+}
+});
+$("riderOpenCount").textContent=String(openCount);
+$("riderActiveCount").textContent=String(activeCount);
+$("riderCompletedToday").textContent=String(completedToday);
+$("riderCompletedTotal").textContent=String(completedTotal);
+$("riderCompletedFees").textContent=kes(completedFees);
 if(!result.data.length){list.innerHTML="<p>No delivery requests yet.</p>";return}
 var html="";
 result.data.forEach(function(row){
@@ -942,9 +959,11 @@ gpsButton=canStopLocation
 var whatsapp=row.phone
 ?'<button class="location-btn send" data-order-whatsapp="'+esc(row.phone)+'" data-order-id="'+esc(row.id)+'" data-order-status="'+esc(row.status)+'">Message customer on WhatsApp</button>'
 :"";
-var priceSummary=row.payment_method==="Quote required"
-?'<b>Quote:</b> Confirm with customer before dispatch.'
-:'<b>Delivery:</b> '+kes(Number(row.delivery_fee||0))+(row.distance_km!==null&&row.distance_km!==undefined?' ('+Number(row.distance_km).toFixed(2)+' km at KES 30/km)':"")+'<br><b>Total:</b> '+kes(Number(row.total||0))+' ('+esc(row.payment_method||"Payment not specified")+')';
+var priceSummary=row.status!=="delivered"
+?'Delivery fee will be shown after this delivery is completed.'
+:row.payment_method==="Quote required"&&Number(row.delivery_fee||0)<=0
+?'Completed delivery fee: Custom quote amount not recorded.'
+:'<b>Completed delivery fee:</b> '+kes(Number(row.delivery_fee||0));
 var cancellationSummary=row.status==="cancelled"
 ?'<p><b>Cancelled at:</b> '+esc(row.cancelled_at?new Date(row.cancelled_at).toLocaleString():"Not recorded")+'<br><b>Cancelled during:</b> '+esc(statusName(row.cancellation_stage||"unknown"))+'<br><b>Cancellation fee due:</b> '+kes(Number(row.cancellation_fee||0))+(["picked_up","on_the_way"].indexOf(row.cancellation_stage)>=0?'<br>Contact the customer to arrange the item return.':"")+'</p>'
 :"";
@@ -1042,7 +1061,10 @@ throw new Error("This user is not enabled as the rider.");
 }
 riderUser=user;riderProfile=profile.data;
 $("riderLoginForm").hidden=true;$("riderWorkspace").hidden=false;
-$("riderWelcome").textContent="Signed in as "+riderProfile.display_name;
+$("riderLoginIntro").hidden=true;
+$("riderWelcome").textContent=riderProfile.display_name;
+$("riderVehicle").textContent=riderProfile.vehicle_info?"Vehicle: "+riderProfile.vehicle_info:"";
+$("riderVehicle").hidden=!riderProfile.vehicle_info;
 subscribeRiderUpdates();
 if("Notification" in window&&Notification.permission==="granted"){
 $("riderPushStatus").textContent="Syncing order notifications on this phone…";
@@ -1137,7 +1159,7 @@ var result=await riderClient.auth.signOut();
 if(result.error){console.error("Rider sign-out failed:",result.error);$("riderDashboardError").textContent="Could not sign out. Please try again.";return}
 if(riderChannel){riderClient.removeChannel(riderChannel);riderChannel=null}
 riderUser=null;riderProfile=null;
-$("riderWorkspace").hidden=true;$("riderLoginForm").hidden=false;
+$("riderWorkspace").hidden=true;$("riderLoginIntro").hidden=false;$("riderLoginForm").hidden=false;
 $("riderPassword").value="";$("riderOrders").innerHTML="";
 }
 async function claimDelivery(id,button){
